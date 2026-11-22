@@ -148,4 +148,41 @@ void main() {
     expect(container.read(driveProvider).current?.id, 'b');
     expect(container.read(driveProvider).items.single.name, 'bee.mp4');
   });
+
+  test('jumpTo navigates directly to an ancestor folder using its snapshot', () async {
+    graph.listings['root'] = [_folderItem('movies')];
+    graph.listings['movies'] = [_folderItem('sci-fi')];
+    graph.listings['sci-fi'] = [_video('arrival')];
+
+    await notifier().setRoot(const DriveFolder('root', 'OneDrive'));
+    await notifier().openFolder(_folderItem('movies'));
+    await notifier().openFolder(_folderItem('sci-fi'));
+
+    graph.gates['root'] = Completer<void>();
+    final pending = notifier().jumpTo(0);
+
+    final during = container.read(driveProvider);
+    expect(during.current?.id, 'root');
+    expect(during.items.single.name, 'movies');
+    expect(during.refreshing, isTrue);
+
+    graph.gates['root']!.complete();
+    await pending;
+    expect(container.read(driveProvider).refreshing, isFalse);
+  });
+
+  test('jumpTo ignores invalid or current folder indices', () async {
+    graph.listings['root'] = [_folderItem('movies')];
+    graph.listings['movies'] = [_video('a')];
+    await notifier().setRoot(const DriveFolder('root', 'OneDrive'));
+    await notifier().openFolder(_folderItem('movies'));
+
+    final callsBefore = graph.calls.length;
+    await notifier().jumpTo(-1);
+    await notifier().jumpTo(1); // 当前栈顶索引，应忽略
+    await notifier().jumpTo(99);
+
+    expect(graph.calls.length, callsBefore);
+    expect(container.read(driveProvider).current?.id, 'movies');
+  });
 }

@@ -1,19 +1,27 @@
+/// [INPUT]: depends on AppLayout, DesktopBrowserView, driveProvider, playbackProgressProvider, SubtitleMatcher, and PlayerPage
+/// [OUTPUT]: provides BrowserPage adaptive OneDrive folder and video browser
+/// [POS]: pages/ primary library browsing view delegating to DesktopBrowserView or mobile Smartisan card list
+/// [PROTOCOL]: Update this header on change, then check GEMINI.md
+library;
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/layout/app_layout.dart';
 import '../core/models/drive_item.dart';
 import '../core/services/playback_progress_service.dart';
 import '../core/services/subtitle_service.dart';
-import '../core/utils/format.dart';
 import '../core/theme/smartisan_kit.dart';
+import '../core/utils/format.dart';
 import '../core/widgets/dialogs.dart';
 import '../core/widgets/smartisan_extras.dart';
 import '../core/widgets/states.dart';
 import '../core/widgets/video_thumb.dart';
 import '../providers/drive_provider.dart';
 import '../providers/playback_provider.dart';
+import 'desktop/desktop_browser_view.dart';
 import 'folder_picker_page.dart';
 import 'player_page.dart';
 import 'search_page.dart';
@@ -69,9 +77,7 @@ class _BrowserPageState extends ConsumerState<BrowserPage> {
   }
 
   Future<void> _pickFolder() async {
-    final picked = await Navigator.of(context).push<bool>(
-      SModalPageRoute<bool>(builder: (_) => const FolderPickerPage()),
-    );
+    final picked = await showFolderPicker(context);
     if (picked == true && mounted) {
       showSToast(context, 'Video folder updated');
     }
@@ -111,8 +117,7 @@ class _BrowserPageState extends ConsumerState<BrowserPage> {
     final progress = ref.watch(playbackProgressProvider);
     final notifier = ref.read(driveProvider.notifier);
 
-    // A failed refresh over a populated folder keeps the rows on screen; the
-    // failure is surfaced as a toast instead of replacing the list.
+    // 已有列表刷新失败时保留现有条目，仅弹出提示而不空白列表。
     ref.listen<DriveState>(driveProvider, (previous, next) {
       final error = next.error;
       if (error == null || previous?.error == error || next.items.isEmpty) {
@@ -120,6 +125,23 @@ class _BrowserPageState extends ConsumerState<BrowserPage> {
       }
       showSToast(context, error.message, bottom: 90);
     });
+
+    final subCounts = _subCountCache.of(drive.items);
+
+    if (AppLayout.useDesktopLayout(context)) {
+      return DesktopBrowserView(
+        drive: drive,
+        progress: progress,
+        subCounts: subCounts,
+        onOpen: (item) => unawaited(_openItem(item)),
+        onClearProgress: (item) => unawaited(_clearProgress(item)),
+        onConfirmClearAll: () => unawaited(_confirmClearAll()),
+        onPickFolder: () => unawaited(_pickFolder()),
+        onRefresh: () => unawaited(notifier.refresh()),
+        onGoBack: () => unawaited(notifier.goBack()),
+        onJumpTo: (index) => unawaited(notifier.jumpTo(index)),
+      );
+    }
 
     return Column(
       children: [
@@ -137,7 +159,7 @@ class _BrowserPageState extends ConsumerState<BrowserPage> {
               SBarGlyphButton(
                 icon: SGlyphs.folder,
                 semanticLabel: 'Change video folder',
-                onTap: _pickFolder,
+                onTap: () => unawaited(_pickFolder()),
               ),
               if (drive.refreshing)
                 Padding(
@@ -182,10 +204,11 @@ class _BrowserPageState extends ConsumerState<BrowserPage> {
           child: _Body(
             drive: drive,
             progress: progress,
-            onOpen: _openItem,
-            onClearProgress: _clearProgress,
+            subCounts: subCounts,
+            onOpen: (item) => unawaited(_openItem(item)),
+            onClearProgress: (item) => unawaited(_clearProgress(item)),
             onRetry: notifier.refresh,
-            onChangeFolder: _pickFolder,
+            onChangeFolder: () => unawaited(_pickFolder()),
           ),
         ),
       ],
@@ -193,10 +216,7 @@ class _BrowserPageState extends ConsumerState<BrowserPage> {
   }
 }
 
-/// Memoizes subtitle-match counts per items-list instance. [_Body.build]
-/// reruns whenever the progress provider ticks (every 5 s during playback),
-/// but the matching only recomputes when the folder contents actually
-/// change (a new list instance).
+/// 按列表实例记忆化外挂字幕计数，避免播放进度刷新时重复遍历。
 final _subCountCache = _SubCountCache();
 
 class _SubCountCache {
@@ -217,6 +237,7 @@ class _Body extends StatelessWidget {
   const _Body({
     required this.drive,
     required this.progress,
+    required this.subCounts,
     required this.onOpen,
     required this.onClearProgress,
     required this.onRetry,
@@ -225,6 +246,7 @@ class _Body extends StatelessWidget {
 
   final DriveState drive;
   final Map<String, PlaybackProgress> progress;
+  final Map<String, int> subCounts;
   final ValueChanged<DriveItem> onOpen;
   final ValueChanged<DriveItem> onClearProgress;
   final VoidCallback onRetry;
@@ -240,8 +262,6 @@ class _Body extends StatelessWidget {
         message: drive.error!.message,
         detail: drive.error!.detail,
         onRetry: onRetry,
-        // The library folder can be deleted or renamed on OneDrive; retrying
-        // alone would loop on the same failure.
         secondaryLabel: 'Choose another folder',
         onSecondary: onChangeFolder,
       );
@@ -256,14 +276,7 @@ class _Body extends StatelessWidget {
       );
     }
 
-    // Memoized single-pass matching (see _subCountCache): matching every video
-    // against the whole list on each build would be O(videos × items), and
-    // _Body rebuilds on the 5 s progress ticks during playback.
-    final subCounts = _subCountCache.of(drive.items);
-
     return SCardList(
-      // Per-folder scroll memory: switching folders starts at the top, going
-      // back restores the offset you left.
       storageKey: drive.current?.id,
       itemCount: drive.items.length,
       itemBuilder: (context, index) {
@@ -300,7 +313,9 @@ class _Body extends StatelessWidget {
       final total = Duration(
         milliseconds: (saved.durationSeconds * 1000).round(),
       );
-      parts.add('Resume ${formatDuration(at)}${total > Duration.zero ? ' of ${formatDuration(total)}' : ''}');
+      parts.add(
+        'Resume ${formatDuration(at)}${total > Duration.zero ? ' of ${formatDuration(total)}' : ''}',
+      );
     } else if (item.isVideo && item.size != null) {
       parts.add(formatFileSize(item.size));
     }

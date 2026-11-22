@@ -1,9 +1,17 @@
+/// [INPUT]: depends on AppTheme, AppLayout, DesktopWindowFrame, auth/drive/folder providers, HomePage, and LoginPage
+/// [OUTPUT]: provides OneDriveVideoApp root MaterialApp with platform-aware scroll behavior, custom desktop titlebar, and auth gate
+/// [POS]: lib/ root widget mounting theme, scroll physics, desktop chrome, and authentication router
+/// [PROTOCOL]: Update this header on change, then check GEMINI.md
+library;
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/layout/app_layout.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/desktop_title_bar.dart';
 import 'pages/home_page.dart';
 import 'pages/login_page.dart';
 import 'providers/auth_provider.dart';
@@ -22,19 +30,31 @@ class OneDriveVideoApp extends ConsumerWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: ThemeMode.system,
-      // Rubber-band overscroll, no Material glow; mouse dragging enabled so
-      // the desktop build scrolls like a touch screen.
-      scrollBehavior: const SmartisanScrollBehavior(desktopDrag: true),
+      // 桌面端使用标准滚轮/滚动条交互；移动端保留 Smartisan 弹性过界滚动。
+      scrollBehavior: AppLayout.isDesktopPlatform
+          ? const _DesktopScrollBehavior()
+          : const SmartisanScrollBehavior(),
       // Rows and bars have fixed heights by design (56/48/54dp). Text still
       // honours the system font scale, but capping it keeps very large
       // accessibility sizes from overflowing those rows.
       builder: (context, child) => MediaQuery.withClampedTextScaling(
         maxScaleFactor: 1.3,
-        child: child ?? const SizedBox.shrink(),
+        child: DesktopWindowFrame(
+          child: child ?? const SizedBox.shrink(),
+        ),
       ),
       home: const _AuthGate(),
     );
   }
+}
+
+/// 桌面端滚动行为：保留滚动条并禁用鼠标左键拖拽滚动。
+class _DesktopScrollBehavior extends MaterialScrollBehavior {
+  const _DesktopScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      const ClampingScrollPhysics();
 }
 
 class _AuthGate extends ConsumerWidget {

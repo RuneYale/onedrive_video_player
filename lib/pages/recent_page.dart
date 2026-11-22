@@ -1,8 +1,15 @@
+/// [INPUT]: depends on AppLayout, DesktopRecentView, PlaybackProgressService, playbackProgressProvider, and PlayerPage
+/// [OUTPUT]: provides RecentPage adaptive recently-watched videos screen
+/// [POS]: pages/ recent playback tab supporting desktop card grid and mobile swipe-right list
+/// [PROTOCOL]: Update this header on change, then check GEMINI.md
+library;
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/layout/app_layout.dart';
 import '../core/models/drive_item.dart';
 import '../core/services/playback_progress_service.dart';
 import '../core/theme/smartisan_kit.dart';
@@ -12,17 +19,13 @@ import '../core/widgets/smartisan_extras.dart';
 import '../core/widgets/states.dart';
 import '../core/widgets/video_thumb.dart';
 import '../providers/playback_provider.dart';
+import 'desktop/desktop_recent_view.dart';
 import 'player_page.dart';
 
-/// Recent-play tab: the videos the user has watched, most recent first.
-///
-/// Each row can be swiped **right** to reveal the remove tray — the Smartisan
-/// swipe, not the iOS one — and tapping the tray asks for confirmation.
+/// 最近播放列表页：桌面端展示可悬停卡片网格，移动端保持 Smartisan 右滑移除列表。
 class RecentPage extends ConsumerStatefulWidget {
   const RecentPage({super.key, this.onBrowseVideos});
 
-  /// Called when the blank view's action is tapped; the shell switches back to
-  /// the Videos tab.
   final VoidCallback? onBrowseVideos;
 
   @override
@@ -38,71 +41,7 @@ class _RecentPageState extends ConsumerState<RecentPage> {
     });
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final progress = ref.watch(playbackProgressProvider);
-
-    final entries = progress.entries.toList()
-      ..sort((a, b) => b.value.updatedAt.compareTo(a.value.updatedAt));
-    final recent = entries.where((e) => e.value.name != null).toList();
-
-    return Column(
-      children: [
-        SafeArea(bottom: false, child: const SAppBar(title: 'Recent')),
-        Expanded(
-          child: recent.isEmpty
-              ? EmptyState(
-                  icon: SGlyphs.history,
-                  title: 'No recent plays',
-                  message:
-                      'Videos you watch will appear here for quick access.',
-                  actionLabel: 'Browse videos',
-                  onAction: widget.onBrowseVideos,
-                )
-              : _RecentList(entries: recent),
-        ),
-      ],
-    );
-  }
-}
-
-class _RecentList extends ConsumerWidget {
-  const _RecentList({required this.entries});
-
-  final List<MapEntry<String, PlaybackProgress>> entries;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return SCardList(
-      itemCount: entries.length,
-      itemBuilder: (context, index) {
-        final entry = entries[index];
-        final progress = entry.value;
-        return SSwipeRow(
-          actionsWidth: 76,
-          actions: _RemoveAction(
-            onTap: () => unawaited(_clearRecent(context, ref, entry.key)),
-          ),
-          child: SmartisanTile(
-            leading: VideoThumb(url: progress.thumbnailUrl),
-            title: Text(
-              progress.name!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: _RecentSubtitle(progress: progress),
-            onTap: () => unawaited(_openRecent(context, ref, entry)),
-          ),
-        );
-      },
-    );
-  }
-
-  Future<void> _openRecent(
-    BuildContext context,
-    WidgetRef ref,
-    MapEntry<String, PlaybackProgress> entry,
-  ) async {
+  Future<void> _openRecent(MapEntry<String, PlaybackProgress> entry) async {
     final progress = entry.value;
     final item = DriveItem(
       id: entry.key,
@@ -117,16 +56,12 @@ class _RecentList extends ConsumerWidget {
         builder: (_) => PlayerPage(video: item, siblings: const []),
       ),
     );
-    if (context.mounted) {
+    if (mounted) {
       await ref.read(playbackProgressProvider.notifier).reload();
     }
   }
 
-  Future<void> _clearRecent(
-    BuildContext context,
-    WidgetRef ref,
-    String itemId,
-  ) async {
+  Future<void> _clearRecent(String itemId) async {
     final confirmed = await showSConfirmDialog(
       context,
       title: 'Remove from recent?',
@@ -134,13 +69,104 @@ class _RecentList extends ConsumerWidget {
       confirmLabel: 'Remove',
       destructive: true,
     );
-    if (confirmed) {
+    if (confirmed && mounted) {
       await ref.read(playbackProgressProvider.notifier).clear(itemId);
     }
   }
+
+  Future<void> _clearAllRecent() async {
+    final confirmed = await showSConfirmDialog(
+      context,
+      title: 'Clear all recent plays?',
+      message:
+          'All watch history and resume positions will be cleared. This cannot be undone.',
+      confirmLabel: 'Clear all',
+      destructive: true,
+    );
+    if (confirmed && mounted) {
+      await ref.read(playbackProgressProvider.notifier).clearAll();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = ref.watch(playbackProgressProvider);
+
+    final entries = progress.entries.toList()
+      ..sort((a, b) => b.value.updatedAt.compareTo(a.value.updatedAt));
+    final recent = entries.where((e) => e.value.name != null).toList();
+
+    if (AppLayout.useDesktopLayout(context)) {
+      return DesktopRecentView(
+        entries: recent,
+        onOpen: (entry) => unawaited(_openRecent(entry)),
+        onClearOne: (id) => unawaited(_clearRecent(id)),
+        onClearAll: () => unawaited(_clearAllRecent()),
+        onBrowseVideos: widget.onBrowseVideos,
+      );
+    }
+
+    return Column(
+      children: [
+        SafeArea(bottom: false, child: const SAppBar(title: 'Recent')),
+        Expanded(
+          child: recent.isEmpty
+              ? EmptyState(
+                  icon: SGlyphs.history,
+                  title: 'No recent plays',
+                  message:
+                      'Videos you watch will appear here for quick access.',
+                  actionLabel: 'Browse videos',
+                  onAction: widget.onBrowseVideos,
+                )
+              : _RecentList(
+                  entries: recent,
+                  onOpen: (entry) => unawaited(_openRecent(entry)),
+                  onClear: (id) => unawaited(_clearRecent(id)),
+                ),
+        ),
+      ],
+    );
+  }
 }
 
-/// Position line plus a 2dp accent progress bar under the row title.
+class _RecentList extends StatelessWidget {
+  const _RecentList({
+    required this.entries,
+    required this.onOpen,
+    required this.onClear,
+  });
+
+  final List<MapEntry<String, PlaybackProgress>> entries;
+  final ValueChanged<MapEntry<String, PlaybackProgress>> onOpen;
+  final ValueChanged<String> onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    return SCardList(
+      itemCount: entries.length,
+      itemBuilder: (context, index) {
+        final entry = entries[index];
+        final progress = entry.value;
+        return SSwipeRow(
+          actionsWidth: 76,
+          actions: _RemoveAction(onTap: () => onClear(entry.key)),
+          child: SmartisanTile(
+            leading: VideoThumb(url: progress.thumbnailUrl),
+            title: Text(
+              progress.name!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: _RecentSubtitle(progress: progress),
+            onTap: () => onOpen(entry),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _RecentSubtitle extends StatelessWidget {
   const _RecentSubtitle({required this.progress});
 
@@ -170,7 +196,6 @@ class _RecentSubtitle extends StatelessWidget {
   }
 }
 
-/// 2dp track with the accent fill — the kit's slider groove without the thumb.
 class _ProgressLine extends StatelessWidget {
   const _ProgressLine({required this.value});
 
@@ -197,7 +222,6 @@ class _ProgressLine extends StatelessWidget {
   }
 }
 
-/// The red tray uncovered by a right swipe.
 class _RemoveAction extends StatelessWidget {
   const _RemoveAction({required this.onTap});
 

@@ -1,3 +1,9 @@
+/// [INPUT]: depends on GraphService and authServiceProvider for OneDrive directory listings
+/// [OUTPUT]: provides DriveFolder, DriveSnapshot, DriveState, DriveNotifier, graphServiceProvider, and driveProvider
+/// [POS]: providers/ folder navigation stack and LRU listing cache for browser views
+/// [PROTOCOL]: Update this header on change, then check GEMINI.md
+library;
+
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -103,6 +109,12 @@ class DriveNotifier extends Notifier<DriveState> {
     if (!state.canGoBack) return;
     final next = [...state.stack]..removeLast();
     await _enter(next);
+  }
+
+  /// 直接跳转到导航栈中的指定祖先层级（用于桌面端面包屑点击跳转）。
+  Future<void> jumpTo(int stackIndex) async {
+    if (stackIndex < 0 || stackIndex >= state.stack.length - 1) return;
+    await _enter(state.stack.sublist(0, stackIndex + 1));
   }
 
   /// Pushes [stack] and loads its last entry. Items already present in the

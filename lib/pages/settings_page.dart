@@ -1,18 +1,25 @@
+/// [INPUT]: depends on AppLayout, DesktopSettingsView, showFolderPicker, showSubtitleStyleEditor, authProvider, driveProvider, and folderProvider
+/// [OUTPUT]: provides SettingsPage adaptive account, library, and subtitle settings view
+/// [POS]: pages/ settings tab routing between desktop two-column studio and mobile grouped cards
+/// [PROTOCOL]: Update this header on change, then check GEMINI.md
+library;
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/layout/app_layout.dart';
 import '../core/theme/smartisan_kit.dart';
 import '../core/widgets/dialogs.dart';
 import '../providers/auth_provider.dart';
 import '../providers/drive_provider.dart';
 import '../providers/folder_provider.dart';
 import '../widgets/subtitle_style_editor.dart';
+import 'desktop/desktop_settings_view.dart';
 import 'folder_picker_page.dart';
 
-/// Settings tab: account, video library, subtitle appearance and sign out —
-/// grouped white cards on the real-device pinstripe background.
+/// 设置页：桌面端展示双栏布局与内嵌字幕工作室，移动端保留 Smartisan 竖条纹分组卡片。
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
 
@@ -29,6 +36,16 @@ class SettingsPage extends ConsumerWidget {
       Authenticated(:final email) => email,
       _ => null,
     };
+
+    if (AppLayout.useDesktopLayout(context)) {
+      return DesktopSettingsView(
+        displayName: displayName,
+        email: email,
+        folder: folder,
+        onChangeFolder: () => unawaited(_changeFolder(context)),
+        onSignOut: () => unawaited(_confirmSignOut(context, ref)),
+      );
+    }
 
     return Column(
       children: [
@@ -54,14 +71,12 @@ class SettingsPage extends ConsumerWidget {
                     SmartisanTile(
                       leading: const Icon(SGlyphs.folder),
                       title: const Text('Video folder'),
-                      // The folder name goes on its own line so a long
-                      // OneDrive path ellipsizes instead of overflowing.
                       subtitle: Text(
                         folder?.name ?? 'Not selected',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      onTap: () => unawaited(_changeFolder(context, ref)),
+                      onTap: () => unawaited(_changeFolder(context)),
                     ),
                   ],
                 ),
@@ -72,13 +87,7 @@ class SettingsPage extends ConsumerWidget {
                     SmartisanTile(
                       leading: const Icon(SGlyphs.textSize),
                       title: const Text('Subtitle appearance'),
-                      onTap: () => unawaited(
-                        Navigator.of(context).push<void>(
-                          SModalPageRoute<void>(
-                            builder: (_) => const SubtitleStyleEditorPage(),
-                          ),
-                        ),
-                      ),
+                      onTap: () => unawaited(showSubtitleStyleEditor(context)),
                     ),
                   ],
                 ),
@@ -115,10 +124,8 @@ class SettingsPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _changeFolder(BuildContext context, WidgetRef ref) async {
-    final picked = await Navigator.of(context).push<bool>(
-      SModalPageRoute<bool>(builder: (_) => const FolderPickerPage()),
-    );
+  Future<void> _changeFolder(BuildContext context) async {
+    final picked = await showFolderPicker(context);
     if (picked == true && context.mounted) {
       showSToast(context, 'Video folder updated');
     }
@@ -133,16 +140,12 @@ class SettingsPage extends ConsumerWidget {
       destructive: true,
     );
     if (!confirmed) return;
-    // Await both so the folder choice and tokens are fully cleared before the
-    // auth gate rebuilds into the signed-out state.
     await ref.read(folderProvider.notifier).clear();
     await ref.read(authProvider.notifier).signOut();
-    // Drop any cached drive state from the previous account.
     ref.invalidate(driveProvider);
   }
 }
 
-/// Signed-in identity: a pale accent disc with the initial, name and address.
 class _AccountRow extends StatelessWidget {
   const _AccountRow({required this.displayName, required this.email});
 

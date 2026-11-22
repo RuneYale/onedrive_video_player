@@ -55,6 +55,31 @@ class Win32Window {
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 
+  // Begins native window drag from the custom Flutter titlebar.
+  void StartDragging();
+
+  // Minimizes the top-level window.
+  void Minimize();
+
+  // Toggles between maximized and restored states (ignored in fullscreen).
+  void ToggleMaximize();
+
+  // Requests window closure via WM_CLOSE.
+  void Close();
+
+  // Displays the native Win32 window system menu at the current cursor position.
+  void ShowSystemMenu();
+
+  // Switches to borderless monitor fullscreen while remembering normal bounds.
+  void EnterFullscreen();
+
+  // Exits fullscreen and restores either maximized or previous normal bounds.
+  void ExitFullscreen();
+
+  bool IsMaximized() const;
+  bool IsFullscreen() const;
+  bool IsFocused() const;
+
  protected:
   // Processes and route salient window messages for mouse handling,
   // size change and DPI. Delegates handling of these to member overloads that
@@ -71,6 +96,11 @@ class Win32Window {
   // Called when Destroy is called.
   virtual void OnDestroy();
 
+  // Notifies subclasses when maximize, fullscreen, or activation state changes.
+  virtual void OnWindowStateChanged(bool is_maximized,
+                                    bool is_fullscreen,
+                                    bool is_focused) {}
+
  private:
   friend class WindowClassRegistrar;
 
@@ -84,13 +114,29 @@ class Win32Window {
                                   WPARAM const wparam,
                                   LPARAM const lparam) noexcept;
 
+  // Child window subclass callback allowing top-edge resize hit-testing to
+  // pass through FlutterView to the parent Win32Window.
+  static LRESULT CALLBACK ChildWindowProc(HWND hwnd,
+                                          UINT message,
+                                          WPARAM wparam,
+                                          LPARAM lparam,
+                                          UINT_PTR subclass_id,
+                                          DWORD_PTR ref_data) noexcept;
+
   // Retrieves a class instance pointer for |window|
   static Win32Window* GetThisFromHandle(HWND const window) noexcept;
 
   // Update the window frame's theme to match the system theme.
   static void UpdateTheme(HWND const window);
 
+  void PersistWindowState() const;
+
   bool quit_on_close_ = false;
+  RECT normal_rect_ = {};
+  bool is_fullscreen_ = false;
+  bool was_maximized_before_fullscreen_ = false;
+  bool start_maximized_ = false;
+  bool is_focused_ = true;
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

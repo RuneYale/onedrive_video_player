@@ -1,16 +1,23 @@
+/// [INPUT]: depends on AppLayout, DesktopLoginCard, AuthService, AppTheme, and authProvider
+/// [OUTPUT]: provides LoginPage adaptive sign-in and Microsoft device-code screen
+/// [POS]: pages/ authentication entry point delegating desktop layout to DesktopLoginCard
+/// [PROTOCOL]: Update this header on change, then check GEMINI.md
+library;
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/layout/app_layout.dart';
 import '../core/services/auth_service.dart';
 import '../core/theme/app_theme.dart';
 import '../core/theme/smartisan_kit.dart';
 import '../core/widgets/smartisan_extras.dart';
 import '../core/widgets/states.dart';
 import '../providers/auth_provider.dart';
+import 'desktop/desktop_login_view.dart';
 
 class LoginPage extends ConsumerWidget {
   const LoginPage({super.key});
@@ -19,6 +26,22 @@ class LoginPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authProvider);
     final notifier = ref.read(authProvider.notifier);
+
+    if (AppLayout.useDesktopLayout(context)) {
+      return Scaffold(
+        backgroundColor: context.sp.page,
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(32),
+            child: DesktopLoginCard(
+              auth: auth,
+              onSignIn: notifier.signIn,
+              onCancelSignIn: notifier.cancelSignIn,
+            ),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: context.sp.page,
@@ -55,16 +78,14 @@ class LoginPage extends ConsumerWidget {
   }
 }
 
+// ============================================================================
+// 移动端登录视图（保持 Smartisan 原生布局）
+// ============================================================================
+
 class _SignInView extends StatelessWidget {
   const _SignInView({required this.onSignIn});
 
   final VoidCallback onSignIn;
-
-  static const _features = <(IconData, String)>[
-    (SGlyphs.cloud, 'Stream directly from OneDrive'),
-    (SGlyphs.history, 'Resume where you left off'),
-    (SGlyphs.subtitles, 'External subtitle support'),
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -72,7 +93,7 @@ class _SignInView extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const _AppMark(),
+        const AppMark(),
         const SizedBox(height: 18),
         Text(
           'OneDrive Video',
@@ -94,7 +115,7 @@ class _SignInView extends StatelessWidget {
           maxWidth: 432,
           child: Column(
             children: [
-              for (var i = 0; i < _features.length; i++) ...[
+              for (var i = 0; i < loginFeatureHighlights.length; i++) ...[
                 if (i > 0) const SDivider(),
                 Padding(
                   padding: const EdgeInsets.symmetric(
@@ -103,11 +124,15 @@ class _SignInView extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      Icon(_features[i].$1, size: 20, color: p.accent),
+                      Icon(
+                        loginFeatureHighlights[i].$1,
+                        size: 20,
+                        color: p.accent,
+                      ),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Text(
-                          _features[i].$2,
+                          loginFeatureHighlights[i].$2,
                           style: TextStyle(fontSize: 14, color: p.title),
                         ),
                       ),
@@ -125,33 +150,6 @@ class _SignInView extends StatelessWidget {
   }
 }
 
-/// The app mark: a beveled Smartisan-blue tile with the kit's play glyph.
-class _AppMark extends StatelessWidget {
-  const _AppMark();
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.sp;
-    return Container(
-      width: 76,
-      height: 76,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        gradient: p.primary,
-        borderRadius: BorderRadius.circular(SRadii.sheet),
-        border: Border.all(color: p.accentBorder, width: SHair.md),
-        boxShadow: p.buttonShadow,
-      ),
-      // A filled triangle's visual centre sits left of its bounding box, so
-      // nudge the glyph a hair to the right.
-      child: const Padding(
-        padding: EdgeInsets.only(left: 3),
-        child: Icon(SGlyphs.play, size: 34, color: Colors.white),
-      ),
-    );
-  }
-}
-
 class _DeviceCodeView extends StatefulWidget {
   const _DeviceCodeView({required this.deviceCode, required this.onCancel});
 
@@ -162,44 +160,21 @@ class _DeviceCodeView extends StatefulWidget {
   State<_DeviceCodeView> createState() => _DeviceCodeViewState();
 }
 
-class _DeviceCodeViewState extends State<_DeviceCodeView> {
-  late int _remaining;
-  Timer? _timer;
-  bool _copied = false;
+class _DeviceCodeViewState extends State<_DeviceCodeView>
+    with DeviceCodeTimerMixin {
+  @override
+  DeviceCodeResponse get deviceCode => widget.deviceCode;
 
   @override
   void initState() {
     super.initState();
-    _remaining = widget.deviceCode.expiresIn;
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      if (_remaining <= 0) {
-        _timer?.cancel();
-        return;
-      }
-      setState(() => _remaining--);
-    });
+    initDeviceCodeTimer();
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    disposeDeviceCodeTimer();
     super.dispose();
-  }
-
-  String get _remainingLabel {
-    final m = (_remaining ~/ 60).toString().padLeft(2, '0');
-    final s = (_remaining % 60).toString().padLeft(2, '0');
-    return '$m:$s';
-  }
-
-  Future<void> _copy() async {
-    await Clipboard.setData(ClipboardData(text: widget.deviceCode.userCode));
-    if (!mounted) return;
-    setState(() => _copied = true);
-    Future.delayed(const Duration(seconds: 2), () {
-      if (mounted) setState(() => _copied = false);
-    });
   }
 
   @override
@@ -254,10 +229,10 @@ class _DeviceCodeViewState extends State<_DeviceCodeView> {
                 const SizedBox(height: 18),
                 const _Step(index: 2, text: 'Enter this code'),
                 const SizedBox(height: 10),
-                _CodeWell(
+                DeviceCodeWell(
                   code: dc.userCode,
-                  copied: _copied,
-                  onCopy: _copy,
+                  copied: copied,
+                  onCopy: () => unawaited(copyCode()),
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -266,7 +241,7 @@ class _DeviceCodeViewState extends State<_DeviceCodeView> {
                     Icon(SGlyphs.timer, size: 14, color: p.subtitleOther),
                     const SizedBox(width: 6),
                     Text(
-                      'Code expires in $_remainingLabel',
+                      'Code expires in $remainingLabel',
                       style: TextStyle(
                         fontSize: 12,
                         color: p.subtitle,
@@ -341,58 +316,6 @@ class _Step extends StatelessWidget {
         ),
         ?trailing,
       ],
-    );
-  }
-}
-
-class _CodeWell extends StatelessWidget {
-  const _CodeWell({
-    required this.code,
-    required this.copied,
-    required this.onCopy,
-  });
-
-  final String code;
-  final bool copied;
-  final VoidCallback onCopy;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.sp;
-    final radius = BorderRadius.circular(SRadii.md);
-    return SInsetShadow(
-      shadows: p.insetWellShadow,
-      borderRadius: radius,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(18, 14, 8, 14),
-        decoration: BoxDecoration(
-          color: p.card,
-          borderRadius: radius,
-          border: Border.all(color: p.border, width: SHair.md),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: SelectableText(
-                code,
-                style: TextStyle(
-                  fontSize: 30,
-                  letterSpacing: 5,
-                  fontWeight: FontWeight.w700,
-                  color: p.title,
-                  fontFeatures: AppTheme.tabularFigures,
-                ),
-              ),
-            ),
-            SBarGlyphButton(
-              icon: copied ? SGlyphs.check : SGlyphs.copy,
-              size: 20,
-              color: copied ? p.accent : p.icon,
-              onTap: onCopy,
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

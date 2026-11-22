@@ -1,23 +1,26 @@
+/// [INPUT]: depends on AppLayout, showFolderPicker, DesktopShell, folderProvider, and tab pages
+/// [OUTPUT]: provides HomePage adaptive app shell routing between desktop sidebar and mobile bottom nav
+/// [POS]: pages/ top-level authenticated workspace shell
+/// [PROTOCOL]: Update this header on change, then check GEMINI.md
+library;
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/layout/app_layout.dart';
 import '../core/theme/smartisan_kit.dart';
 import '../core/widgets/smartisan_extras.dart';
 import '../core/widgets/states.dart';
 import '../providers/folder_provider.dart';
 import 'browser_page.dart';
+import 'desktop/desktop_shell.dart';
 import 'folder_picker_page.dart';
 import 'recent_page.dart';
 import 'settings_page.dart';
 
-/// App shell: three Smartisan bottom-navigation tabs — Videos, Recent,
-/// Settings — over the flat #F5F5F5 page.
-///
-/// The **Videos** tab shows the browser rooted at the user-selected OneDrive
-/// folder; before one has been picked it shows a blank view with the picker
-/// action instead.
+/// 应用主壳：桌面端切换为左侧导航栏工作区，移动端保留底部三栏导航。
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
 
@@ -29,9 +32,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   int _index = 0;
 
   Future<void> _pickFolder() async {
-    final picked = await Navigator.of(context).push<bool>(
-      SModalPageRoute<bool>(builder: (_) => const FolderPickerPage()),
-    );
+    final picked = await showFolderPicker(context);
     if (picked == true && mounted) {
       showSToast(context, 'Video folder updated');
     }
@@ -41,13 +42,22 @@ class _HomePageState extends ConsumerState<HomePage> {
   Widget build(BuildContext context) {
     final folder = ref.watch(folderProvider);
 
+    if (AppLayout.useDesktopLayout(context)) {
+      return DesktopShell(
+        selectedIndex: _index,
+        onSelectTab: (i) => setState(() => _index = i),
+        folder: folder,
+        onPickFolder: () => unawaited(_pickFolder()),
+      );
+    }
+
     return Scaffold(
       backgroundColor: context.sp.page,
       body: IndexedStack(
         index: _index,
         children: [
           if (folder == null)
-            _FolderPrompt(onPick: _pickFolder)
+            _FolderPrompt(onPick: () => unawaited(_pickFolder()))
           else
             const BrowserPage(),
           RecentPage(onBrowseVideos: () => setState(() => _index = 0)),
@@ -73,7 +83,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 }
 
-/// Shown on the Videos tab when no root folder has been selected yet.
+/// 移动端尚未选定媒体库目录时的空态引导。
 class _FolderPrompt extends StatelessWidget {
   const _FolderPrompt({required this.onPick});
 

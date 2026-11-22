@@ -1,27 +1,277 @@
+/// [INPUT]: depends on AppLayout, DesktopDialogFrame, SubtitleStyle, AppTheme, and subtitleStyleProvider
+/// [OUTPUT]: provides SubtitleStyleStudio embeddable live editor, SubtitleStyleEditorPage, and showSubtitleStyleEditor
+/// [POS]: widgets/ real-time subtitle appearance studio shared by desktop Settings, player dialog, and mobile page
+/// [PROTOCOL]: Update this header on change, then check GEMINI.md
+library;
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/layout/app_layout.dart';
 import '../core/models/subtitle_style.dart';
 import '../core/theme/app_theme.dart';
 import '../core/theme/smartisan_kit.dart';
+import '../core/widgets/desktop_widgets.dart';
 import '../providers/subtitle_style_provider.dart';
 
-/// Full-screen editor for the on-screen subtitle look: a live preview on a
-/// video-black plate, then grouped Smartisan cards for the text, background
-/// and outline. Changes apply live (the player listens to the provider) and
-/// are persisted by it on every adjustment.
-class SubtitleStyleEditorPage extends ConsumerWidget {
-  const SubtitleStyleEditorPage({super.key});
+// ============================================================================
+// 自适应入口：桌面端弹窗、移动端推入整页
+// ============================================================================
+
+/// 打开字幕外观编辑器，调整即时生效到播放器并自动持久化。
+Future<void> showSubtitleStyleEditor(BuildContext context) {
+  if (AppLayout.useDesktopLayout(context)) {
+    final rootNav = Navigator.of(context, rootNavigator: true);
+    final themes = InheritedTheme.capture(from: context, to: rootNav.context);
+    return rootNav.push<void>(
+      SDialogRoute<void>(
+        barrierColor: context.sp.scrim,
+        builder: (ctx) => themes.wrap(
+          DesktopDialogFrame(
+            title: 'Subtitle appearance',
+            maxWidth: 860,
+            maxHeight: 580,
+            body: const SubtitleStyleStudio(sideBySide: true),
+            actions: [
+              DesktopToolbarButton(
+                label: 'Done',
+                primary: true,
+                onTap: () => Navigator.of(ctx).pop(),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+  return Navigator.of(context).push<void>(
+    SModalPageRoute<void>(builder: (_) => const SubtitleStyleEditorPage()),
+  );
+}
+
+// ============================================================================
+// 可复用字幕外观工作室组件（支持分栏弹窗 / 设置页嵌入 / 移动端竖排）
+// ============================================================================
+
+class SubtitleStyleStudio extends ConsumerWidget {
+  const SubtitleStyleStudio({
+    super.key,
+    this.sideBySide = false,
+    this.embedded = false,
+  });
+
+  /// 桌面弹窗内使用左右分栏（左侧固定 16:9 实时预览，右侧滚动调节项）。
+  final bool sideBySide;
+
+  /// 嵌入设置页时去除多余外边距并提升预览高度。
+  final bool embedded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final style = ref.watch(subtitleStyleProvider);
     final notifier = ref.read(subtitleStyleProvider.notifier);
 
-    void update(SubtitleStyle next) => notifier.update(next);
+    if (sideBySide) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 340,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: _Preview(style: style, height: null),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Live preview applies to plain-text subtitles (SRT/VTT). ASS/SSA files retain their embedded styles.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.45,
+                    color: context.sp.subtitle,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 20),
+          Expanded(
+            child: SingleChildScrollView(
+              child: _ControlsColumn(
+                style: style,
+                notifier: notifier,
+                sectionMargin: EdgeInsets.zero,
+                sectionMaxWidth: double.infinity,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
 
+    final margin = embedded
+        ? EdgeInsets.zero
+        : const EdgeInsets.symmetric(horizontal: 12);
+    final maxWidth = embedded ? double.infinity : 720.0;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: margin,
+          child: _Preview(style: style, height: embedded ? 156 : 120),
+        ),
+        const SizedBox(height: 14),
+        _ControlsColumn(
+          style: style,
+          notifier: notifier,
+          sectionMargin: margin,
+          sectionMaxWidth: maxWidth,
+        ),
+      ],
+    );
+  }
+}
+
+class _ControlsColumn extends StatelessWidget {
+  const _ControlsColumn({
+    required this.style,
+    required this.notifier,
+    required this.sectionMargin,
+    required this.sectionMaxWidth,
+  });
+
+  final SubtitleStyle style;
+  final SubtitleStyleNotifier notifier;
+  final EdgeInsetsGeometry sectionMargin;
+  final double sectionMaxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    void update(SubtitleStyle next) => unawaited(notifier.update(next));
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SmartisanListSection(
+          header: 'Text',
+          margin: sectionMargin,
+          maxWidth: sectionMaxWidth,
+          children: [
+            _SliderTile(
+              label: 'Size',
+              valueText: style.fontSize.toStringAsFixed(0),
+              value: style.fontSize,
+              min: 12,
+              max: 64,
+              onChanged: (v) => update(style.copyWith(fontSize: v)),
+            ),
+            _SliderTile(
+              label: 'Line height',
+              valueText: style.lineHeight.toStringAsFixed(2),
+              value: style.lineHeight,
+              min: 1,
+              max: 2.5,
+              onChanged: (v) => update(style.copyWith(lineHeight: v)),
+            ),
+            _WeightTile(
+              value: style.fontWeight,
+              onChanged: (w) => update(style.copyWith(fontWeight: w)),
+            ),
+            _ColorTile(
+              label: 'Text color',
+              color: style.color,
+              onColor: (c) => update(style.copyWith(color: c)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        SmartisanListSection(
+          header: 'Background',
+          margin: sectionMargin,
+          maxWidth: sectionMaxWidth,
+          children: [
+            SmartisanTile(
+              title: const Text('Show background'),
+              trailing: SSwitch(
+                value: style.showBackground,
+                onChanged: (v) => update(style.copyWith(showBackground: v)),
+              ),
+            ),
+            if (style.showBackground)
+              _ColorTile(
+                label: 'Background color',
+                color: style.backgroundColor,
+                onColor: (c) => update(style.copyWith(backgroundColor: c)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        SmartisanListSection(
+          header: 'Outline',
+          margin: sectionMargin,
+          maxWidth: sectionMaxWidth,
+          children: [
+            SmartisanTile(
+              title: const Text('Enable outline'),
+              trailing: SSwitch(
+                value: style.outlineEnabled,
+                onChanged: (v) => update(style.copyWith(outlineEnabled: v)),
+              ),
+            ),
+            if (style.outlineEnabled) ...[
+              _SliderTile(
+                label: 'Outline width',
+                valueText: style.outlineWidth.toStringAsFixed(1),
+                value: style.outlineWidth,
+                min: 0.5,
+                max: 6,
+                onChanged: (v) => update(style.copyWith(outlineWidth: v)),
+              ),
+              _ColorTile(
+                label: 'Outline color',
+                color: style.outlineColor,
+                onColor: (c) => update(style.copyWith(outlineColor: c)),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 18),
+        SmartisanListSection(
+          margin: sectionMargin,
+          maxWidth: sectionMaxWidth,
+          children: [
+            SmartisanTile(
+              title: const Text('Reset to defaults'),
+              showChevron: false,
+              onTap: () {
+                unawaited(notifier.reset());
+                showSToast(context, 'Subtitle style reset');
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+// ============================================================================
+// 移动端整页字幕编辑器（保留路由与测试兼容性）
+// ============================================================================
+
+class SubtitleStyleEditorPage extends StatelessWidget {
+  const SubtitleStyleEditorPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: context.sp.page,
       body: Column(
@@ -44,111 +294,7 @@ class SubtitleStyleEditorPage extends ConsumerWidget {
           Expanded(
             child: ListView(
               padding: const EdgeInsets.only(top: 12, bottom: 30),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: _Preview(style: style),
-                ),
-                const SizedBox(height: 14),
-                SmartisanListSection(
-                  header: 'Text',
-                  children: [
-                    _SliderTile(
-                      label: 'Size',
-                      valueText: style.fontSize.toStringAsFixed(0),
-                      value: style.fontSize,
-                      min: 12,
-                      max: 64,
-                      onChanged: (v) =>
-                          update(style.copyWith(fontSize: v)),
-                    ),
-                    _SliderTile(
-                      label: 'Line height',
-                      valueText: style.lineHeight.toStringAsFixed(2),
-                      value: style.lineHeight,
-                      min: 1,
-                      max: 2.5,
-                      onChanged: (v) =>
-                          update(style.copyWith(lineHeight: v)),
-                    ),
-                    _WeightTile(
-                      value: style.fontWeight,
-                      onChanged: (w) =>
-                          update(style.copyWith(fontWeight: w)),
-                    ),
-                    _ColorTile(
-                      label: 'Text color',
-                      color: style.color,
-                      onColor: (c) => update(style.copyWith(color: c)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                SmartisanListSection(
-                  header: 'Background',
-                  children: [
-                    SmartisanTile(
-                      title: const Text('Show background'),
-                      trailing: SSwitch(
-                        value: style.showBackground,
-                        onChanged: (v) =>
-                            update(style.copyWith(showBackground: v)),
-                      ),
-                    ),
-                    if (style.showBackground)
-                      _ColorTile(
-                        label: 'Background color',
-                        color: style.backgroundColor,
-                        onColor: (c) =>
-                            update(style.copyWith(backgroundColor: c)),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                SmartisanListSection(
-                  header: 'Outline',
-                  children: [
-                    SmartisanTile(
-                      title: const Text('Enable outline'),
-                      trailing: SSwitch(
-                        value: style.outlineEnabled,
-                        onChanged: (v) =>
-                            update(style.copyWith(outlineEnabled: v)),
-                      ),
-                    ),
-                    if (style.outlineEnabled) ...[
-                      _SliderTile(
-                        label: 'Outline width',
-                        valueText: style.outlineWidth.toStringAsFixed(1),
-                        value: style.outlineWidth,
-                        min: 0.5,
-                        max: 6,
-                        onChanged: (v) =>
-                            update(style.copyWith(outlineWidth: v)),
-                      ),
-                      _ColorTile(
-                        label: 'Outline color',
-                        color: style.outlineColor,
-                        onColor: (c) =>
-                            update(style.copyWith(outlineColor: c)),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 24),
-                SmartisanListSection(
-                  children: [
-                    SmartisanTile(
-                      title: const Text('Reset to defaults'),
-                      showChevron: false,
-                      onTap: () {
-                        unawaited(notifier.reset());
-                        showSToast(context, 'Subtitle style reset');
-                      },
-                    ),
-                  ],
-                ),
-              ],
+              children: const [SubtitleStyleStudio()],
             ),
           ),
         ],
@@ -157,15 +303,19 @@ class SubtitleStyleEditorPage extends ConsumerWidget {
   }
 }
 
-/// Video-black plate with the caption rendered exactly as it will appear.
+// ============================================================================
+// 预览板与控件单元
+// ============================================================================
+
 class _Preview extends StatelessWidget {
-  const _Preview({required this.style});
+  const _Preview({required this.style, required this.height});
 
   final SubtitleStyle style;
+  final double? height;
 
   @override
   Widget build(BuildContext context) => Container(
-    height: 120,
+    height: height,
     clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(
       color: AppTheme.playerSurface,
@@ -249,7 +399,6 @@ class _StyledText extends StatelessWidget {
   }
 }
 
-/// Label + value on one line, the kit's 4dp inset slider underneath.
 class _SliderTile extends StatelessWidget {
   const _SliderTile({
     required this.label,
@@ -304,7 +453,6 @@ class _SliderTile extends StatelessWidget {
   }
 }
 
-/// Weight choice as the kit's compact segmented tabs.
 class _WeightTile extends StatelessWidget {
   const _WeightTile({required this.value, required this.onChanged});
 
@@ -343,7 +491,6 @@ class _WeightTile extends StatelessWidget {
   }
 }
 
-/// Label + circular swatches; the current colour gets an accent ring.
 class _ColorTile extends StatelessWidget {
   const _ColorTile({
     required this.label,
@@ -397,7 +544,7 @@ class _ColorTile extends StatelessWidget {
   }
 }
 
-class _Swatch extends StatelessWidget {
+class _Swatch extends StatefulWidget {
   const _Swatch({
     required this.color,
     required this.selected,
@@ -409,22 +556,41 @@ class _Swatch extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_Swatch> createState() => _SwatchState();
+}
+
+class _SwatchState extends State<_Swatch> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final p = context.sp;
-    // Translucent colours are shown blended over the card so the swatch is
-    // still visible (and the outline drawing stays readable).
-    final shown = Color.alphaBlend(color, p.card);
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 28,
-        height: 28,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: shown,
-          border: Border.all(
-            color: selected ? p.accent : p.border,
-            width: selected ? 2 : SHair.md,
+    final shown = Color.alphaBlend(widget.color, p.card);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 100),
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: shown,
+            border: Border.all(
+              color: widget.selected
+                  ? p.accent
+                  : _hovered
+                  ? p.titleOther
+                  : p.border,
+              width: widget.selected
+                  ? 2.2
+                  : _hovered
+                  ? 1.4
+                  : SHair.md,
+            ),
           ),
         ),
       ),

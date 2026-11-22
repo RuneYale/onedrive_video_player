@@ -1,3 +1,9 @@
+/// [INPUT]: depends on Player/Video from media_kit, AppLayout, DesktopWindowService, desktopVideoControlsBuilder, subtitleVideoControlsBuilder, and providers
+/// [OUTPUT]: provides PlayerPage adaptive streaming video player with resume, subtitle/audio switching, and desktop/mobile controls
+/// [POS]: pages/ media playback orchestrator hosting Video surface and platform-tailored controls
+/// [PROTOCOL]: Update this header on change, then check GEMINI.md
+library;
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -10,8 +16,9 @@ import 'package:media_kit_video/media_kit_video_controls/media_kit_video_control
     as mk;
 
 import '../core/errors/app_failure.dart';
+import '../core/layout/app_layout.dart';
 import '../core/models/drive_item.dart';
-import '../core/models/subtitle_style.dart';
+import '../core/services/desktop_window_service.dart';
 import '../core/services/playback_progress_service.dart';
 import '../core/services/subtitle_preference_service.dart';
 import '../core/services/subtitle_service.dart';
@@ -22,15 +29,18 @@ import '../core/widgets/states.dart';
 import '../providers/drive_provider.dart';
 import '../providers/playback_provider.dart';
 import '../providers/subtitle_style_provider.dart';
+import '../widgets/desktop_player_controls.dart';
 import '../widgets/player_gesture_overlay.dart';
 import '../widgets/speed_picker.dart';
 import '../widgets/subtitle_controls.dart';
 import '../widgets/subtitle_style_editor.dart';
 import 'player/choice_dialog.dart';
+import 'player/desktop_player_popovers.dart';
 import 'player/player_chrome.dart';
+import 'player/player_mpv_helpers.dart';
 import 'player/subtitle_choices.dart';
 
-/// Sent by the subtitle dialog's appearance action.
+/// 自适应视频播放页：桌面端挂载悬浮控制栏、悬停进度条与播放列表，移动端保留手势层与锁屏交互。
 class PlayerPage extends ConsumerStatefulWidget {
   const PlayerPage({required this.video, required this.siblings, super.key});
 
@@ -51,14 +61,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     subtitlePreferenceServiceProvider,
   );
   final SubtitleMatcher _matcher = const SubtitleMatcher();
+  final GlobalKey<VideoState> _videoKey = GlobalKey<VideoState>();
 
   late final Player _player = Player(
     configuration: PlayerConfiguration(
       title: 'OneDrive Video Player',
-      // libass renders ASS/SSA subtitles (fonts, colors, karaoke, inline
-      // positioning) with the file's own styles, composited into the video.
-      // Disabled on Android, where libass needs a bundled font asset; there
-      // the Flutter [SubtitleView] fallback is used instead.
       libass: defaultTargetPlatform != TargetPlatform.android,
     ),
   );
@@ -66,6 +73,17 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
 
   BrightnessHelper? _brightnessHelper;
   VolumeHelper? _volumeHelper;
+
+  late DriveItem _currentVideo = widget.video;
+  late final List<DriveItem> _playableSiblings = [
+    for (final item in widget.siblings)
+      if (item.isVideo) item,
+  ];
+  late final DesktopPlayerUiState _desktopUi = DesktopPlayerUiState(
+    video: widget.video,
+    playableSiblings: _playableSiblings,
+    progressMap: ref.read(playbackProgressProvider),
+  );
 
   PlaybackProgress? _savedProgress;
   List<DriveItem> _externalSubs = [];
@@ -75,6 +93,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   String? _selectedSubtitleId;
   bool _locked = false;
   double _speed = 1.0;
+  double _lastNonZeroVolume = 100.0;
+  int _openGen = 0;
 
   Tracks _tracks = const Tracks();
   Track _currentTrack = const Track();
@@ -92,119 +112,141 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   StreamSubscription<Track>? _trackSub;
   StreamSubscription<String>? _errorSub;
   StreamSubscription<bool>? _playingSub;
+  StreamSubscription<double>? _volumeSub;
 
   @override
   void initState() {
     super.initState();
-    // Push the user's subtitle style to libmpv whenever it changes (the
-    // editor updates the notifier live while dragging sliders).
+    if (DesktopWindowService.instance.isSupported) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_disposed && mounted) {
+          DesktopWindowService.instance.setPlayerChrome(
+            active: true,
+            title: _currentVideo.name,
+            owner: this,
+          );
+        }
+      });
+    }
     ref.listenManual(subtitleStyleProvider, (previous, next) {
       if (_disposed) return;
-      unawaited(_applySubtitleStyleToPlayer(next));
+      unawaited(
+        applySubtitleStyleToMpv(_player, next, isDisposed: () => _disposed),
+      );
     });
-    // Brightness/volume helpers use platform channels that don't exist on
-    // Windows (the underlying plugins are Android/iOS only), and the desktop
-    // implementations aren't wired up in this codebase. The gesture overlay
-    // null-checks the helpers, so leaving them null simply disables those
-    // drag gestures on desktop.
+    ref.listenManual(playbackProgressProvider, (previous, next) {
+      if (_disposed) return;
+      _desktopUi.update(progressMap: next);
+    });
+    _syncDesktopChoices();
     unawaited(_open());
   }
 
+  void _syncDesktopChoices() {
+    _desktopUi.update(
+      video: _currentVideo,
+      speed: _speed,
+      selectedSubtitleId: _selectedSubtitleId,
+      clearSelectedSubtitle: _selectedSubtitleId == null,
+      subtitleGroups: _subtitleGroups,
+      audioGroups: buildAudioChoices([
+        for (final t in _audioTracks)
+          (id: t.id, title: t.title, language: t.language),
+      ]),
+      selectedAudioId: audioChoiceId(_currentTrack.audio.id),
+    );
+  }
+
   Future<void> _open() async {
+    final gen = ++_openGen;
     try {
-      _savedProgress = await _progress.get(widget.video.id);
+      _savedProgress = await _progress.get(_currentVideo.id);
+      if (!mounted || _disposed || gen != _openGen) return;
       if (_savedProgress != null && _savedProgress!.isFinished) {
-        await _progress.clear(widget.video.id);
+        await _progress.clear(_currentVideo.id);
         _savedProgress = null;
       }
 
-      _externalSubs = _matcher.match(widget.video, widget.siblings);
+      _externalSubs = _matcher.match(_currentVideo, widget.siblings);
 
-      // When launched without siblings (e.g. from the Recent tab), fetch the
-      // sibling files from the video's parent folder so external subtitle
-      // matching still works. This is non-fatal: if the lookup fails we just
-      // continue without external subtitles (embedded tracks remain
-      // available). From the browser the sibling list is always provided, so
-      // this extra round-trip only happens in the Recent relaunch path.
-      if (widget.siblings.isEmpty && widget.video.parentId != null) {
+      if (widget.siblings.isEmpty && _currentVideo.parentId != null) {
         try {
           final children = await ref
               .read(graphServiceProvider)
-              .listChildren(widget.video.parentId!);
-          _externalSubs = _matcher.match(widget.video, children);
+              .listChildren(_currentVideo.parentId!);
+          _externalSubs = _matcher.match(_currentVideo, children);
         } catch (_) {
-          // Ignore — playback proceeds without external subtitles.
+          // 最近播放入口允许外部字幕检索失败，继续播放内嵌音视频流。
         }
       }
-      if (!mounted) return;
+      if (!mounted || _disposed || gen != _openGen) return;
 
       final url = await ref
           .read(graphServiceProvider)
-          .getDownloadUrl(widget.video.id);
-      if (!mounted) return;
+          .getDownloadUrl(_currentVideo.id);
+      if (!mounted || _disposed || gen != _openGen) return;
 
-      // Subscriptions are created once; retries (via [_retry]) reuse them.
       if (_positionSub == null) {
         _positionSub = _player.stream.position.listen(_onPosition);
-        // Checkpoint as soon as the user pauses: the 30 s timer may not have
-        // fired yet, and a pause is usually where the session ends.
         _playingSub = _player.stream.playing.listen((playing) {
           if (!playing) _saveProgress();
+        });
+        _volumeSub = _player.stream.volume.listen((v) {
+          if (v > 0) _lastNonZeroVolume = v;
         });
         _durationSub = _player.stream.duration.listen(_onDuration);
         _completedSub = _player.stream.completed.listen(_onCompleted);
         _tracksSub = _player.stream.tracks.listen((t) {
           if (!mounted) return;
           setState(() => _tracks = t);
+          _syncDesktopChoices();
         });
         _tracks = _player.state.tracks;
         _trackSub = _player.stream.track.listen((t) {
           if (!mounted) return;
           setState(() => _currentTrack = t);
+          _syncDesktopChoices();
         });
         _currentTrack = _player.state.track;
-        // Playback errors (e.g. the pre-authenticated download URL expiring
-        // mid-playback, or a network drop) surface here so the user gets a
-        // retry button instead of a frozen player.
         _errorSub = _player.stream.error.listen((error) {
           if (!mounted || error.isEmpty) return;
           setState(() {
-            // mpv surfaces raw strings (expired URL, decoder error); wrap so
-            // the screen can show a sentence plus the technical detail.
             _error = PlaybackFailure(detail: error);
             _loading = false;
           });
         });
       }
 
-      // Keep ASS/SSA files' own styles (sub-ass-override=no stops mpv from
-      // flattening them to the default sub-* style), then apply the user's
-      // style — which affects plain-text subtitles (SRT/VTT) only.
-      await _setMpvProperty('sub-ass-override', 'no');
-      await _applySubtitleStyleToPlayer(ref.read(subtitleStyleProvider));
+      await configureDesktopMpvDefaults(_player, isDisposed: () => _disposed);
+      await applySubtitleStyleToMpv(
+        _player,
+        ref.read(subtitleStyleProvider),
+        isDisposed: () => _disposed,
+      );
 
       await _player.open(Media(url), play: false);
-      if (!mounted) return;
+      if (!mounted || _disposed || gen != _openGen) return;
 
       if (_savedProgress != null) {
         _wantsResume = true;
-        // A (re)open starts from zero, so the resume seek must be re-issued
-        // and re-confirmed even if a previous open already completed it.
         _resumeSeekDone = false;
         if (_player.state.duration > Duration.zero) {
           unawaited(_seekToSavedAndPlay());
         }
       } else {
         await _player.play();
+        if ((_speed - 1.0).abs() >= 0.001) {
+          await _player.setRate(_speed);
+        }
       }
 
-      if (mounted) setState(() => _loading = false);
-      // Restore this video's last subtitle choice without blocking playback.
-      // Stale ids (e.g. libmpv re-enumerating embedded track ids) are
-      // ignored silently by [_applySavedSubtitle].
+      if (mounted) {
+        setState(() => _loading = false);
+        _syncDesktopChoices();
+      }
       if (mounted) unawaited(_applySavedSubtitle());
     } catch (e) {
-      if (mounted) {
+      if (mounted && gen == _openGen) {
         setState(() {
           _error = AppFailure.from(e);
           _loading = false;
@@ -213,8 +255,35 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     }
   }
 
-  /// Retries opening the video after a playback error. The download URL is
-  /// re-resolved because the previous one may have expired.
+  /// 切换到同目录下的另一个视频（上一集/下一集/播放列表点选）。
+  void _switchVideo(DriveItem next) {
+    if (next.id == _currentVideo.id) return;
+    _saveProgress();
+    if (DesktopWindowService.instance.isSupported) {
+      DesktopWindowService.instance.setPlayerChrome(
+        active: true,
+        title: next.name,
+        owner: this,
+      );
+    }
+    setState(() {
+      _currentVideo = next;
+      _loading = true;
+      _error = null;
+      _selectedSubtitleId = null;
+      _tracks = const Tracks();
+      _currentTrack = const Track();
+      _savedProgress = null;
+      _externalSubs = [];
+      _lastSaved = Duration.zero;
+      _wantsResume = false;
+      _resumeSeekDone = false;
+      _completed = false;
+    });
+    _syncDesktopChoices();
+    unawaited(_open());
+  }
+
   void _retry() {
     setState(() {
       _error = null;
@@ -224,26 +293,23 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   }
 
   void _onPosition(Duration position) {
-    // A checkpoint every 30 s is enough to survive a crash; writes are whole-
-    // blob JSON updates, so the old 5 s cadence was pure disk churn.
     if ((position - _lastSaved).abs() < _progressInterval) return;
     _lastSaved = position;
     _saveProgress();
   }
 
-  /// Persists the current position (no-op when nothing worth resuming).
   void _saveProgress() {
     final position = _player.state.position;
     if (_completed || position <= const Duration(seconds: 3)) return;
     unawaited(
       _progress.save(
-        widget.video.id,
+        _currentVideo.id,
         position,
         _player.state.duration,
-        name: widget.video.name,
-        thumbnailUrl: widget.video.thumbnailUrl,
-        size: widget.video.size,
-        parentId: widget.video.parentId,
+        name: _currentVideo.name,
+        thumbnailUrl: _currentVideo.thumbnailUrl,
+        size: _currentVideo.size,
+        parentId: _currentVideo.parentId,
       ),
     );
   }
@@ -254,10 +320,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     }
   }
 
-  /// Seeks to the saved position once, waits for the stream to report the
-  /// seek landed, then starts playback. Verifying via the position stream
-  /// (instead of fire-and-forget + toast) means a failed seek doesn't get
-  /// masked by a "Resumed" message.
   Future<void> _seekToSavedAndPlay() async {
     if (_resumeSeekDone) return;
     _resumeSeekDone = true;
@@ -271,7 +333,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
 
     await _player.seek(target);
 
-    // Wait for the position stream to confirm the seek landed.
     const tolerance = Duration(seconds: 2);
     const timeout = Duration(seconds: 5);
     try {
@@ -279,11 +340,14 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
           .firstWhere((p) => (p - target).abs() <= tolerance)
           .timeout(timeout);
     } catch (_) {
-      // Timeout or stream error — continue anyway.
+      // 超时后继续恢复播放。
     }
 
     if (_disposed || !mounted) return;
     await _player.play();
+    if ((_speed - 1.0).abs() >= 0.001) {
+      await _player.setRate(_speed);
+    }
     if (!mounted) return;
     showSToast(
       context,
@@ -295,68 +359,13 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   void _onCompleted(bool completed) {
     if (!completed) return;
     _completed = true;
-    unawaited(_progress.clear(widget.video.id));
+    unawaited(_progress.clear(_currentVideo.id));
   }
 
-  // --- Subtitles ----------------------------------------------------------
+  // ============================================================================
+  // 字幕与音轨控制
+  // ============================================================================
 
-  /// Low-level libmpv property setter. media_kit only exposes this on the
-  /// native player implementation (not the public [Player] API), and the
-  /// app only runs libass-rendering builds on native platforms.
-  Future<void> _setMpvProperty(String property, String value) async {
-    final platform = _player.platform;
-    if (platform is NativePlayer) {
-      await platform.setProperty(property, value);
-    }
-  }
-
-  /// Maps the user's [SubtitleStyle] to libmpv subtitle properties. Only
-  /// affects plain-text subtitles (SRT/VTT): with `sub-ass-override=no`,
-  /// ASS/SSA files keep their own embedded styles.
-  Future<void> _applySubtitleStyleToPlayer(SubtitleStyle style) async {
-    if (_disposed) return;
-    try {
-      // The app's logical font size is referenced to a 1080p window; mpv's
-      // sub-font-size is referenced to a 720p window height (scaled with the
-      // window when sub-scale-with-window is enabled), hence the 2/3 factor.
-      await _setMpvProperty(
-        'sub-font-size',
-        (style.fontSize * 2 / 3).round().toString(),
-      );
-      await _setMpvProperty(
-        'sub-bold',
-        style.fontWeight.value >= 600 ? 'yes' : 'no',
-      );
-      await _setMpvProperty('sub-color', _toMpvColor(style.color));
-      await _setMpvProperty(
-        'sub-back-color',
-        style.showBackground ? _toMpvColor(style.backgroundColor) : '#00000000',
-      );
-      await _setMpvProperty(
-        'sub-border-size',
-        style.outlineEnabled ? style.outlineWidth.toStringAsFixed(2) : '0',
-      );
-      await _setMpvProperty(
-        'sub-border-color',
-        _toMpvColor(style.outlineColor),
-      );
-    } catch (_) {
-      // Player not ready yet or already disposed — the style is re-applied
-      // on the next open or change, so this is safe to ignore.
-    }
-  }
-
-  /// Flutter [Color] → mpv `#AARRGGBB` (hex, uppercase).
-  static String _toMpvColor(Color color) {
-    String hex(int v) => v.toRadixString(16).padLeft(2, '0').toUpperCase();
-    return '#${hex((color.a * 255).round())}'
-        '${hex((color.r * 255).round())}'
-        '${hex((color.g * 255).round())}'
-        '${hex((color.b * 255).round())}';
-  }
-
-  /// Subtitle rows for the picker, built from the demuxer's tracks and the
-  /// external files found next to the video.
   List<ChoiceGroup> get _subtitleGroups => buildSubtitleChoices(
     embedded: [
       for (final t in _tracks.subtitle)
@@ -365,8 +374,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     external: _externalSubs,
   );
 
-  /// Every subtitle id the picker can offer (including off/auto), used to
-  /// validate a restored preference.
   bool _hasSubtitleChoice(String id) {
     for (final group in _subtitleGroups) {
       for (final choice in group.choices) {
@@ -415,39 +422,22 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       }
       if (!mounted) return;
       setState(() => _selectedSubtitleId = id);
-      // Remember the choice so re-opening this video restores it. Auto-loads
-      // aren't persisted: they re-evaluate on every open (so a newly added
-      // Simplified Chinese subtitle wins next time), while explicit user
-      // picks stay fixed.
+      _syncDesktopChoices();
       if (persist) {
-        unawaited(_subtitlePref.save(widget.video.id, id));
+        unawaited(_subtitlePref.save(_currentVideo.id, id));
       }
     } catch (_) {
-      if (!mounted) return;
-      // Silent restoration failures (stale track id, expired subtitle URL)
-      // shouldn't pester the user — fall back to the default silently.
-      if (silent) return;
+      if (!mounted || silent) return;
       showSToast(context, 'Could not load subtitle', bottom: 118);
     }
   }
 
-  /// Restores the subtitle choice last saved for this video, or — when the
-  /// user never picked one — auto-loads the best matching external subtitle
-  /// (Simplified Chinese first). Anything stale or missing is ignored
-  /// silently.
   Future<void> _applySavedSubtitle() async {
-    final savedId = await _subtitlePref.get(widget.video.id);
-    if (!mounted || _disposed) return;
+    final savedId = await _subtitlePref.get(_currentVideo.id);
+    if (!mounted || _disposed || _selectedSubtitleId != null) return;
 
-    // The user already picked a subtitle this session (or the restore for a
-    // previous open completed) — don't clobber their explicit choice.
-    if (_selectedSubtitleId != null) return;
-
-    // No saved preference: auto-load a related external subtitle, preferring
-    // Simplified Chinese. Silently skipped when none matches; the pick is
-    // not persisted so it re-evaluates on every open.
     if (savedId == null) {
-      final auto = _matcher.pickForAutoLoad(widget.video, _externalSubs);
+      final auto = _matcher.pickForAutoLoad(_currentVideo, _externalSubs);
       if (auto != null) {
         await _applySubtitleId(
           externalChoiceId(auto.id),
@@ -458,16 +448,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       return;
     }
 
-    // External subtitles come from the sibling list (already known); only
-    // embedded choices require the demuxer's track report.
     if (savedId.startsWith('embedded:') && _tracks.subtitle.isEmpty) {
       try {
         await _player.stream.tracks
             .firstWhere((t) => t.subtitle.isNotEmpty)
             .timeout(const Duration(seconds: 5));
-      } catch (_) {
-        // No embedded tracks reported in time — the match below will miss.
-      }
+      } catch (_) {}
       if (!mounted || _disposed || _selectedSubtitleId != null) return;
     }
 
@@ -483,31 +469,49 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     return null;
   }
 
-  // --- Speed --------------------------------------------------------------
+  // ============================================================================
+  // 倍速与生命周期销毁
+  // ============================================================================
+
+  void _setSpeed(double speed) {
+    unawaited(_player.setRate(speed));
+    setState(() => _speed = speed);
+    _syncDesktopChoices();
+  }
+
+  void _stepSpeed(int direction) {
+    var idx = speedOptions.indexWhere((s) => (s - _speed).abs() < 0.001);
+    if (idx < 0) idx = speedOptions.indexOf(1.0);
+    final nextIdx = (idx + direction).clamp(0, speedOptions.length - 1);
+    final nextSpeed = speedOptions[nextIdx];
+    _setSpeed(nextSpeed);
+    _flash('Speed ${nextSpeed == 1.0 ? 'Normal' : '${nextSpeed}x'}');
+  }
 
   void _onSpeedTap() {
     unawaited(
       showSpeedPicker(
         context,
         currentSpeed: _speed,
-        onSelected: (speed) {
-          unawaited(_player.setRate(speed));
-          setState(() => _speed = speed);
-        },
+        onSelected: _setSpeed,
       ),
     );
   }
 
-  // --- Disposal -----------------------------------------------------------
-
   @override
   void dispose() {
-    // Set first so any in-flight async loop (resume confirmation) stops
-    // before the player underneath it is disposed.
     _disposed = true;
-    // Checkpoint before the player goes away; the write itself is
-    // fire-and-forget (SharedPreferences completes on its own).
     _saveProgress();
+
+    final windowService = DesktopWindowService.instance;
+    if (windowService.isSupported) {
+      if (windowService.state.isFullscreen) {
+        unawaited(windowService.exitFullscreen());
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        windowService.setPlayerChrome(active: false, owner: this);
+      });
+    }
 
     unawaited(_positionSub?.cancel());
     unawaited(_durationSub?.cancel());
@@ -515,16 +519,22 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     unawaited(_tracksSub?.cancel());
     unawaited(_trackSub?.cancel());
     unawaited(_playingSub?.cancel());
+    unawaited(_volumeSub?.cancel());
     unawaited(_errorSub?.cancel());
+    _desktopUi.dispose();
     unawaited(_player.dispose());
     super.dispose();
   }
 
-  // --- Build --------------------------------------------------------------
+  // ============================================================================
+  // 界面构建（桌面端与移动端分支）
+  // ============================================================================
 
   @override
   Widget build(BuildContext context) {
     final subtitleStyle = ref.watch(subtitleStyleProvider);
+    final isDesktop = AppLayout.useDesktopPlayer(context);
+    final windowService = DesktopWindowService.instance;
 
     Widget body;
     if (_error != null) {
@@ -536,44 +546,68 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     } else if (_loading) {
       body = const LoadingState(label: 'Opening video…');
     } else {
+      final VideoControlsBuilder controlsBuilder;
+      if (isDesktop) {
+        controlsBuilder = desktopVideoControlsBuilder(
+          uiState: _desktopUi,
+          onClose: () => Navigator.of(context).pop(),
+          onSelectVideo: _switchVideo,
+          onSelectSpeed: _setSpeed,
+          onSelectSubtitle: (id) => unawaited(_applySubtitleId(id)),
+          onSelectAudio: (id) {
+            if (id.startsWith('audio:')) {
+              unawaited(_applyAudioTrackId(id.substring('audio:'.length)));
+            }
+          },
+          onOpenSubtitleAppearance: () => unawaited(
+            showSubtitleStyleEditor(context).whenComplete(() {
+              if (!_disposed) _desktopUi.requestControlsFocus();
+            }),
+          ),
+          onSeekBy: _seekBy,
+          onNudgeVolume: _nudgeVolume,
+          onToggleMute: _toggleMute,
+          onStepSpeed: _stepSpeed,
+          isLoadingOrError: () => _loading || _error != null,
+        );
+      } else {
+        controlsBuilder = _locked
+            ? (_) => const SizedBox.shrink()
+            : subtitleVideoControlsBuilder(
+                onSubtitleTap: () => unawaited(_showSubtitlePicker()),
+                onSpeedTap: _onSpeedTap,
+                onAudioTap: _audioTracks.length > 1
+                    ? () => unawaited(_showAudioPicker())
+                    : null,
+                onLockTap: () {
+                  setState(() => _locked = true);
+                },
+                locked: _locked,
+              );
+      }
+
       body = Stack(
         children: [
-          // Tight constraints on purpose: left as a loose Stack child the
-          // video surface could size itself from the decoded frame (e.g.
-          // 1920×1080) and push the control bar off-screen.
           Positioned.fill(
             child: Video(
+              key: _videoKey,
               controller: _controller,
               fill: AppTheme.playerSurface,
-              controls: _locked
-                  ? (_) => const SizedBox.shrink()
-                  : subtitleVideoControlsBuilder(
-                      onSubtitleTap: () => unawaited(_showSubtitlePicker()),
-                      onSpeedTap: _onSpeedTap,
-                      onAudioTap: _audioTracks.length > 1
-                          ? () => unawaited(_showAudioPicker())
-                          : null,
-                      onLockTap: () {
-                        setState(() => _locked = true);
-                      },
-                      locked: _locked,
-                    ),
-              subtitleViewConfiguration: SubtitleViewConfiguration(
-                visible: true,
-                style: TextStyle(
-                  fontSize: subtitleStyle.fontSize,
-                  fontWeight: subtitleStyle.fontWeight,
-                  color: subtitleStyle.color,
-                  height: subtitleStyle.lineHeight,
-                  background: subtitleStyle.showBackground
-                      ? (Paint()..color = subtitleStyle.backgroundColor)
-                      : null,
-                ),
-              ),
+              filterQuality: FilterQuality.medium,
+              controls: controlsBuilder,
+              subtitleViewConfiguration: buildSubtitleViewConfig(subtitleStyle),
+              onEnterFullscreen: windowService.isSupported
+                  ? () => windowService.enterFullscreen()
+                  : defaultEnterNativeFullscreen,
+              onExitFullscreen: windowService.isSupported
+                  ? () async {
+                      await windowService.exitFullscreen();
+                      if (!_disposed) _desktopUi.requestControlsFocus();
+                    }
+                  : defaultExitNativeFullscreen,
             ),
           ),
-          // Gesture overlay — only claims drags, taps fall through to Video
-          if (!_locked)
+          if (!isDesktop && !_locked)
             Positioned.fill(
               child: PlayerGestureOverlay(
                 player: _player,
@@ -581,8 +615,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                 volumeHelper: _volumeHelper,
               ),
             ),
-          // Lock indicator + unlock button
-          if (_locked)
+          if (!isDesktop && _locked)
             Positioned.fill(
               child: PlayerLockOverlay(
                 onUnlock: () {
@@ -590,8 +623,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                 },
               ),
             ),
-          // Speed badge
-          if (!_locked && _speed != 1.0)
+          if (!isDesktop && !_locked && _speed != 1.0)
             Positioned(
               bottom: 122,
               right: 16,
@@ -605,21 +637,21 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       child: Scaffold(
         backgroundColor: AppTheme.playerSurface,
         body: Focus(
-          autofocus: true,
+          autofocus: !isDesktop || _loading || _error != null,
           onKeyEvent: _onKeyEvent,
           child: Stack(
             children: [
               body,
-              // Always-visible top bar: close button + title
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: PlayerTopBar(
-                  title: widget.video.name,
-                  onClose: () => Navigator.of(context).pop(),
+              if (!isDesktop || _loading || _error != null)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: PlayerTopBar(
+                    title: _currentVideo.name,
+                    onClose: () => Navigator.of(context).pop(),
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -627,62 +659,68 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     );
   }
 
-  /// Real audio tracks (excluding the libmpv 'auto'/'no' placeholders).
   List<AudioTrack> get _audioTracks =>
       _tracks.audio.where((t) => t.id != 'auto' && t.id != 'no').toList();
 
-  // --- Desktop keyboard ---------------------------------------------------
+  // ============================================================================
+  // 键盘快捷键与静音/进度控制
+  // ============================================================================
 
-  /// Desktop shortcuts, the same set the usual players offer. Taps and drags
-  /// on the video keep working; this only adds a keyboard path.
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
 
     if (key == LogicalKeyboardKey.escape) {
-      Navigator.of(context).pop();
+      if (_videoKey.currentState?.isFullscreen() ?? false) {
+        unawaited(_videoKey.currentState?.exitFullscreen());
+      } else {
+        Navigator.of(context).pop();
+      }
       return KeyEventResult.handled;
     }
     if (_loading || _error != null) return KeyEventResult.ignored;
 
-    // Media playback keys.
-    if (key == LogicalKeyboardKey.space || key == LogicalKeyboardKey.keyK) {
-      unawaited(_player.playOrPause());
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.keyJ ||
-        key == LogicalKeyboardKey.arrowLeft) {
-      _seekBy(const Duration(seconds: -5));
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.keyL ||
-        key == LogicalKeyboardKey.arrowRight) {
-      _seekBy(const Duration(seconds: 5));
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.arrowUp) {
-      _nudgeVolume(5);
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.arrowDown) {
-      _nudgeVolume(-5);
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.keyM) {
-      final volume = _player.state.volume;
-      unawaited(_player.setVolume(volume > 0 ? 0 : 100));
-      _flash(volume > 0 ? 'Muted' : 'Volume 100%');
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.keyF) {
+    final VoidCallback? action = switch (key) {
+      LogicalKeyboardKey.space ||
+      LogicalKeyboardKey.keyK => () => unawaited(_player.playOrPause()),
+      LogicalKeyboardKey.arrowLeft => () => _seekBy(const Duration(seconds: -5)),
+      LogicalKeyboardKey.arrowRight => () => _seekBy(const Duration(seconds: 5)),
+      LogicalKeyboardKey.keyJ => () => _seekBy(const Duration(seconds: -10)),
+      LogicalKeyboardKey.keyL => () => _seekBy(const Duration(seconds: 10)),
+      LogicalKeyboardKey.arrowUp => () => _nudgeVolume(5),
+      LogicalKeyboardKey.arrowDown => () => _nudgeVolume(-5),
+      LogicalKeyboardKey.keyM => _toggleMute,
+      LogicalKeyboardKey.keyF => _togglePlayerFullscreen,
+      LogicalKeyboardKey.keyC => () => unawaited(_showSubtitlePicker()),
+      LogicalKeyboardKey.bracketLeft => () => _stepSpeed(-1),
+      LogicalKeyboardKey.bracketRight => () => _stepSpeed(1),
+      _ => null,
+    };
+    if (action == null) return KeyEventResult.ignored;
+    action();
+    return KeyEventResult.handled;
+  }
+
+  void _togglePlayerFullscreen() {
+    final state = _videoKey.currentState;
+    if (state != null) {
+      unawaited(state.toggleFullscreen());
+    } else {
       unawaited(mk.toggleFullscreen(context));
-      return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.keyC) {
-      unawaited(_showSubtitlePicker());
-      return KeyEventResult.handled;
+  }
+
+  void _toggleMute() {
+    final volume = _player.state.volume;
+    if (volume > 0) {
+      _lastNonZeroVolume = volume;
+      unawaited(_player.setVolume(0));
+      _flash('Muted');
+    } else {
+      final restored = _lastNonZeroVolume > 0 ? _lastNonZeroVolume : 100.0;
+      unawaited(_player.setVolume(restored));
+      _flash('Volume ${restored.round()}%');
     }
-    return KeyEventResult.ignored;
   }
 
   void _seekBy(Duration delta) {
@@ -703,7 +741,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     _flash('Volume ${next.round()}%');
   }
 
-  /// Short-lived feedback for keyboard actions, above the control bar.
   void _flash(String text) {
     if (!mounted) return;
     showSToast(context, text, bottom: 118);
@@ -719,12 +756,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     );
     if (!mounted || result == null) return;
     if (result == choiceDialogAppearance) {
-      // The footer action opens the full-screen appearance editor.
-      await Navigator.of(context).push<void>(
-        SModalPageRoute<void>(
-          builder: (_) => const SubtitleStyleEditorPage(),
-        ),
-      );
+      await showSubtitleStyleEditor(context);
       return;
     }
     await _applySubtitleId(result);
@@ -738,7 +770,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         for (final t in _audioTracks)
           (id: t.id, title: t.title, language: t.language),
       ]),
-      // The row ids are prefixed, so build the same id the choice reports.
       selectedId: audioChoiceId(_currentTrack.audio.id),
     );
     if (!mounted || result == null) return;
@@ -755,8 +786,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     }
     try {
       await _player.setAudioTrack(track);
-      // _trackSub updates _currentTrack and rebuilds, so the checkmark moves
-      // automatically — no manual setState needed.
     } catch (_) {
       if (!mounted) return;
       showSToast(context, 'Could not switch audio track', bottom: 118);

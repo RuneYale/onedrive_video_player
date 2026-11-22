@@ -2,7 +2,9 @@
 #define RUNNER_FLUTTER_WINDOW_H_
 
 #include <flutter/dart_project.h>
+#include <flutter/encodable_value.h>
 #include <flutter/flutter_view_controller.h>
+#include <flutter/method_channel.h>
 
 #include <memory>
 
@@ -19,6 +21,9 @@ class FlutterWindow : public Win32Window {
   // Win32Window:
   bool OnCreate() override;
   void OnDestroy() override;
+  void OnWindowStateChanged(bool is_maximized,
+                            bool is_fullscreen,
+                            bool is_focused) override;
   LRESULT MessageHandler(HWND window, UINT const message, WPARAM const wparam,
                          LPARAM const lparam) noexcept override;
 
@@ -28,6 +33,14 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+
+  // Platform channel bridging desktop window controls and state to Dart.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      window_channel_;
+  bool has_sent_state_ = false;
+  bool last_sent_maximized_ = false;
+  bool last_sent_fullscreen_ = false;
+  bool last_sent_focused_ = true;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_
