@@ -1,10 +1,12 @@
-/// [INPUT]: depends on DesktopToolbarButton, SubtitleStyleStudio, SelectedFolder, and Smartisan tokens
+/// [INPUT]: depends on AppInfo, DesktopToolbarButton, SubtitleStyleStudio, SelectedFolder, and Smartisan tokens
 /// [OUTPUT]: provides DesktopSettingsView two-column desktop settings workspace with embedded subtitle studio
 /// [POS]: pages/desktop/ desktop settings layout consumed by SettingsPage on wide viewports
 /// [PROTOCOL]: Update this header on change, then check GEMINI.md
 library;
 
 import 'package:flutter/material.dart';
+
+import '../../config/app_info.dart';
 
 import '../../core/theme/smartisan_kit.dart';
 import '../../core/widgets/desktop_widgets.dart';
@@ -296,12 +298,12 @@ class _LeftColumn extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'OneDrive Video Player',
+                  AppInfo.name,
                   style: TextStyle(fontSize: 13.5, color: p.title),
                 ),
               ),
               Text(
-                'v1.0.0',
+                AppInfo.version,
                 style: TextStyle(fontSize: 12.5, color: p.subtitleOther),
               ),
             ],

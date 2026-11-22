@@ -1,5 +1,5 @@
-/// [INPUT]: depends on Player/Video from media_kit, AppLayout, DesktopWindowService, desktopVideoControlsBuilder, subtitleVideoControlsBuilder, and providers
-/// [OUTPUT]: provides PlayerPage adaptive streaming video player with resume, subtitle/audio switching, and desktop/mobile controls
+/// [INPUT]: depends on Player/Video from media_kit, AppLayout, DesktopWindowService, desktopVideoControlsBuilder, subtitleVideoControlsBuilder, player_gesture_helpers, and player_playback_utils
+/// [OUTPUT]: provides PlayerPage adaptive streaming video player with resume, stream-URL recovery, subtitle/audio switching, and desktop/mobile controls
 /// [POS]: pages/ media playback orchestrator hosting Video surface and platform-tailored controls
 /// [PROTOCOL]: Update this header on change, then check GEMINI.md
 library;
@@ -37,10 +37,12 @@ import '../widgets/subtitle_style_editor.dart';
 import 'player/choice_dialog.dart';
 import 'player/desktop_player_popovers.dart';
 import 'player/player_chrome.dart';
+import 'player/player_gesture_helpers.dart';
 import 'player/player_mpv_helpers.dart';
+import 'player/player_playback_utils.dart';
 import 'player/subtitle_choices.dart';
 
-/// 自适应视频播放页：桌面端挂载悬浮控制栏、悬停进度条与播放列表，移动端保留手势层与锁屏交互。
+/// 自适应视频播放页：桌面端挂载悬浮控制栏与播放列表，移动端挂载同步顶底栏、原生手势层与锁屏保护。
 class PlayerPage extends ConsumerStatefulWidget {
   const PlayerPage({required this.video, required this.siblings, super.key});
 
@@ -75,10 +77,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   VolumeHelper? _volumeHelper;
 
   late DriveItem _currentVideo = widget.video;
-  late final List<DriveItem> _playableSiblings = [
-    for (final item in widget.siblings)
-      if (item.isVideo) item,
-  ];
+  late List<DriveItem> _folderItems = List<DriveItem>.of(widget.siblings);
+  late List<DriveItem> _playableSiblings = filterPlayableVideos(_folderItems);
   late final DesktopPlayerUiState _desktopUi = DesktopPlayerUiState(
     video: widget.video,
     playableSiblings: _playableSiblings,
@@ -100,23 +100,22 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   Track _currentTrack = const Track();
 
   Duration _lastSaved = Duration.zero;
+  Duration _lastPosition = Duration.zero;
   bool _wantsResume = false;
   bool _resumeSeekDone = false;
+  bool _hasOpenedOnce = false;
+  bool _urlRefreshAttempted = false;
   bool _completed = false;
   bool _disposed = false;
-
-  StreamSubscription<Duration>? _positionSub;
-  StreamSubscription<Duration>? _durationSub;
-  StreamSubscription<bool>? _completedSub;
-  StreamSubscription<Tracks>? _tracksSub;
-  StreamSubscription<Track>? _trackSub;
-  StreamSubscription<String>? _errorSub;
-  StreamSubscription<bool>? _playingSub;
-  StreamSubscription<double>? _volumeSub;
+  final List<StreamSubscription<Object?>> _subs = [];
 
   @override
   void initState() {
     super.initState();
+    final (brightness, volume) = createPlatformGestureHelpers();
+    _brightnessHelper = brightness;
+    _volumeHelper = volume;
+
     if (DesktopWindowService.instance.isSupported) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!_disposed && mounted) {
@@ -145,6 +144,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   void _syncDesktopChoices() {
     _desktopUi.update(
       video: _currentVideo,
+      playableSiblings: _playableSiblings,
       speed: _speed,
       selectedSubtitleId: _selectedSubtitleId,
       clearSelectedSubtitle: _selectedSubtitleId == null,
@@ -157,8 +157,38 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     );
   }
 
+  void _ensurePlayerSubscriptions() {
+    if (_subs.isNotEmpty) return;
+    _tracks = _player.state.tracks;
+    _currentTrack = _player.state.track;
+    _subs.addAll([
+      _player.stream.position.listen(_onPosition),
+      _player.stream.playing.listen((playing) {
+        if (!playing) _saveProgress();
+      }),
+      _player.stream.volume.listen((v) {
+        if (v > 0) _lastNonZeroVolume = v;
+      }),
+      _player.stream.duration.listen(_onDuration),
+      _player.stream.completed.listen(_onCompleted),
+      _player.stream.tracks.listen((t) {
+        if (!mounted) return;
+        setState(() => _tracks = t);
+        _syncDesktopChoices();
+      }),
+      _player.stream.track.listen((t) {
+        if (!mounted) return;
+        setState(() => _currentTrack = t);
+        _syncDesktopChoices();
+      }),
+      _player.stream.error.listen(_onPlayerError),
+    ]);
+  }
+
   Future<void> _open() async {
     final gen = ++_openGen;
+    _hasOpenedOnce = false;
+    _urlRefreshAttempted = false;
     try {
       _savedProgress = await _progress.get(_currentVideo.id);
       if (!mounted || _disposed || gen != _openGen) return;
@@ -167,55 +197,26 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         _savedProgress = null;
       }
 
-      _externalSubs = _matcher.match(_currentVideo, widget.siblings);
-
-      if (widget.siblings.isEmpty && _currentVideo.parentId != null) {
+      if (_folderItems.isEmpty && _currentVideo.parentId != null) {
         try {
           final children = await ref
               .read(graphServiceProvider)
               .listChildren(_currentVideo.parentId!);
-          _externalSubs = _matcher.match(_currentVideo, children);
+          if (!mounted || _disposed || gen != _openGen) return;
+          _folderItems = children;
+          _playableSiblings = filterPlayableVideos(children);
         } catch (_) {
-          // 最近播放入口允许外部字幕检索失败，继续播放内嵌音视频流。
+          // 最近播放入口允许邻近目录拉取失败，继续播放当前视频。
         }
       }
-      if (!mounted || _disposed || gen != _openGen) return;
+      _externalSubs = _matcher.match(_currentVideo, _folderItems);
 
       final url = await ref
           .read(graphServiceProvider)
           .getDownloadUrl(_currentVideo.id);
       if (!mounted || _disposed || gen != _openGen) return;
 
-      if (_positionSub == null) {
-        _positionSub = _player.stream.position.listen(_onPosition);
-        _playingSub = _player.stream.playing.listen((playing) {
-          if (!playing) _saveProgress();
-        });
-        _volumeSub = _player.stream.volume.listen((v) {
-          if (v > 0) _lastNonZeroVolume = v;
-        });
-        _durationSub = _player.stream.duration.listen(_onDuration);
-        _completedSub = _player.stream.completed.listen(_onCompleted);
-        _tracksSub = _player.stream.tracks.listen((t) {
-          if (!mounted) return;
-          setState(() => _tracks = t);
-          _syncDesktopChoices();
-        });
-        _tracks = _player.state.tracks;
-        _trackSub = _player.stream.track.listen((t) {
-          if (!mounted) return;
-          setState(() => _currentTrack = t);
-          _syncDesktopChoices();
-        });
-        _currentTrack = _player.state.track;
-        _errorSub = _player.stream.error.listen((error) {
-          if (!mounted || error.isEmpty) return;
-          setState(() {
-            _error = PlaybackFailure(detail: error);
-            _loading = false;
-          });
-        });
-      }
+      _ensurePlayerSubscriptions();
 
       await configureDesktopMpvDefaults(_player, isDisposed: () => _disposed);
       await applySubtitleStyleToMpv(
@@ -226,6 +227,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
 
       await _player.open(Media(url), play: false);
       if (!mounted || _disposed || gen != _openGen) return;
+      _hasOpenedOnce = true;
 
       if (_savedProgress != null) {
         _wantsResume = true;
@@ -235,9 +237,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         }
       } else {
         await _player.play();
-        if ((_speed - 1.0).abs() >= 0.001) {
-          await _player.setRate(_speed);
-        }
+        if ((_speed - 1.0).abs() >= 0.001) await _player.setRate(_speed);
       }
 
       if (mounted) {
@@ -249,6 +249,60 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       if (mounted && gen == _openGen) {
         setState(() {
           _error = AppFailure.from(e);
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  void _onPlayerError(String error) {
+    if (!mounted || _disposed || error.isEmpty) return;
+    // OneDrive 预签名流媒体链接有时效，播放中途失效时自动重取一次直链并无缝续播。
+    if (_hasOpenedOnce && !_urlRefreshAttempted) {
+      _urlRefreshAttempted = true;
+      unawaited(_recoverExpiredStream(error));
+      return;
+    }
+    setState(() {
+      _error = PlaybackFailure(detail: error);
+      _loading = false;
+    });
+  }
+
+  Future<void> _recoverExpiredStream(String originalError) async {
+    final gen = _openGen;
+    final resumeAt = _player.state.position > Duration.zero
+        ? _player.state.position
+        : _lastPosition;
+    _wantsResume = false;
+    _resumeSeekDone = true;
+    _flash('Refreshing stream link…');
+    try {
+      final freshUrl = await ref
+          .read(graphServiceProvider)
+          .getDownloadUrl(_currentVideo.id);
+      if (!mounted || _disposed || gen != _openGen) return;
+
+      await _player.open(Media(freshUrl), play: false);
+      final ok = await seekAndPlayWithTimeout(
+        _player,
+        resumeAt > const Duration(seconds: 1) ? resumeAt : Duration.zero,
+        speed: _speed,
+        isCancelled: () => !mounted || _disposed || gen != _openGen,
+      );
+      if (!ok) return;
+
+      if (_selectedSubtitleId != null) {
+        await _applySubtitleId(
+          _selectedSubtitleId!,
+          silent: true,
+          persist: false,
+        );
+      }
+    } catch (_) {
+      if (mounted && !_disposed && gen == _openGen) {
+        setState(() {
+          _error = PlaybackFailure(detail: originalError);
           _loading = false;
         });
       }
@@ -276,6 +330,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       _savedProgress = null;
       _externalSubs = [];
       _lastSaved = Duration.zero;
+      _lastPosition = Duration.zero;
       _wantsResume = false;
       _resumeSeekDone = false;
       _completed = false;
@@ -293,6 +348,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   }
 
   void _onPosition(Duration position) {
+    if (position > Duration.zero) _lastPosition = position;
     if ((position - _lastSaved).abs() < _progressInterval) return;
     _lastSaved = position;
     _saveProgress();
@@ -325,35 +381,19 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     _resumeSeekDone = true;
 
     final saved = _savedProgress;
-    if (saved == null) {
-      await _player.play();
-      return;
-    }
-    final target = Duration(seconds: saved.positionSeconds.round());
-
-    await _player.seek(target);
-
-    const tolerance = Duration(seconds: 2);
-    const timeout = Duration(seconds: 5);
-    try {
-      await _player.stream.position
-          .firstWhere((p) => (p - target).abs() <= tolerance)
-          .timeout(timeout);
-    } catch (_) {
-      // 超时后继续恢复播放。
-    }
-
-    if (_disposed || !mounted) return;
-    await _player.play();
-    if ((_speed - 1.0).abs() >= 0.001) {
-      await _player.setRate(_speed);
-    }
-    if (!mounted) return;
-    showSToast(
-      context,
-      'Resumed from ${formatDuration(target)}',
-      bottom: 118,
+    final target = saved == null
+        ? Duration.zero
+        : Duration(seconds: saved.positionSeconds.round());
+    final gen = _openGen;
+    final ok = await seekAndPlayWithTimeout(
+      _player,
+      target,
+      speed: _speed,
+      isCancelled: () => _disposed || !mounted || gen != _openGen,
     );
+    if (ok && target > Duration.zero && mounted) {
+      _flash('Resumed from ${formatDuration(target)}');
+    }
   }
 
   void _onCompleted(bool completed) {
@@ -374,99 +414,52 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     external: _externalSubs,
   );
 
-  bool _hasSubtitleChoice(String id) {
-    for (final group in _subtitleGroups) {
-      for (final choice in group.choices) {
-        if (choice.id == id) return true;
-      }
-    }
-    return false;
-  }
-
   Future<void> _applySubtitleId(
     String id, {
     bool silent = false,
     bool persist = true,
   }) async {
     try {
-      if (id == subtitleOffId) {
-        await _player.setSubtitleTrack(SubtitleTrack.no());
-      } else if (id == subtitleAutoId) {
-        await _player.setSubtitleTrack(SubtitleTrack.auto());
-      } else if (id.startsWith('embedded:')) {
-        final target = id.substring('embedded:'.length);
-        final track = _firstWhereOrNull(
-          _tracks.subtitle,
-          (t) => t.id == target,
-        );
-        if (track == null) {
-          throw const PlaybackFailure(
-            message: 'That subtitle track is no longer available.',
-          );
-        }
-        await _player.setSubtitleTrack(track);
-      } else if (id.startsWith('external:')) {
-        final targetId = id.substring('external:'.length);
-        final item = _firstWhereOrNull(_externalSubs, (s) => s.id == targetId);
-        if (item == null) {
-          throw const PlaybackFailure(
-            message: 'That subtitle file is no longer available.',
-          );
-        }
-        final url = await ref
-            .read(graphServiceProvider)
-            .getDownloadUrl(item.id);
-        await _player.setSubtitleTrack(
-          SubtitleTrack.uri(url, title: item.name),
-        );
-      }
+      final track = await resolveSubtitleTrack(
+        id,
+        embeddedTracks: _tracks.subtitle,
+        externalSubs: _externalSubs,
+        fetchDownloadUrl: (itemId) =>
+            ref.read(graphServiceProvider).getDownloadUrl(itemId),
+      );
+      await _player.setSubtitleTrack(track);
       if (!mounted) return;
       setState(() => _selectedSubtitleId = id);
       _syncDesktopChoices();
-      if (persist) {
-        unawaited(_subtitlePref.save(_currentVideo.id, id));
-      }
+      if (persist) unawaited(_subtitlePref.save(_currentVideo.id, id));
     } catch (_) {
       if (!mounted || silent) return;
-      showSToast(context, 'Could not load subtitle', bottom: 118);
+      _flash('Could not load subtitle');
     }
   }
 
   Future<void> _applySavedSubtitle() async {
     final savedId = await _subtitlePref.get(_currentVideo.id);
     if (!mounted || _disposed || _selectedSubtitleId != null) return;
-
-    if (savedId == null) {
-      final auto = _matcher.pickForAutoLoad(_currentVideo, _externalSubs);
-      if (auto != null) {
-        await _applySubtitleId(
-          externalChoiceId(auto.id),
-          silent: true,
-          persist: false,
-        );
-      }
+    final picked = await pickInitialSubtitleChoice(
+      savedId: savedId,
+      video: _currentVideo,
+      externalSubs: _externalSubs,
+      matcher: _matcher,
+      readEmbeddedTracks: () => _tracks.subtitle,
+      waitForEmbeddedTracks: () async {
+        try {
+          await _player.stream.tracks
+              .firstWhere((t) => t.subtitle.isNotEmpty)
+              .timeout(const Duration(seconds: 5));
+        } catch (_) {}
+      },
+      buildGroups: () => _subtitleGroups,
+    );
+    if (picked == null || !mounted || _disposed || _selectedSubtitleId != null) {
       return;
     }
-
-    if (savedId.startsWith('embedded:') && _tracks.subtitle.isEmpty) {
-      try {
-        await _player.stream.tracks
-            .firstWhere((t) => t.subtitle.isNotEmpty)
-            .timeout(const Duration(seconds: 5));
-      } catch (_) {}
-      if (!mounted || _disposed || _selectedSubtitleId != null) return;
-    }
-
-    if (isSubtitleChoiceId(savedId) && _hasSubtitleChoice(savedId)) {
-      await _applySubtitleId(savedId, silent: true);
-    }
-  }
-
-  T? _firstWhereOrNull<T>(Iterable<T> items, bool Function(T) test) {
-    for (final item in items) {
-      if (test(item)) return item;
-    }
-    return null;
+    await _applySubtitleId(picked.id, silent: true, persist: picked.persist);
   }
 
   // ============================================================================
@@ -480,22 +473,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   }
 
   void _stepSpeed(int direction) {
-    var idx = speedOptions.indexWhere((s) => (s - _speed).abs() < 0.001);
-    if (idx < 0) idx = speedOptions.indexOf(1.0);
-    final nextIdx = (idx + direction).clamp(0, speedOptions.length - 1);
-    final nextSpeed = speedOptions[nextIdx];
+    final nextSpeed = stepPlaybackSpeed(_speed, direction, speedOptions);
     _setSpeed(nextSpeed);
     _flash('Speed ${nextSpeed == 1.0 ? 'Normal' : '${nextSpeed}x'}');
-  }
-
-  void _onSpeedTap() {
-    unawaited(
-      showSpeedPicker(
-        context,
-        currentSpeed: _speed,
-        onSelected: _setSpeed,
-      ),
-    );
   }
 
   @override
@@ -513,14 +493,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       });
     }
 
-    unawaited(_positionSub?.cancel());
-    unawaited(_durationSub?.cancel());
-    unawaited(_completedSub?.cancel());
-    unawaited(_tracksSub?.cancel());
-    unawaited(_trackSub?.cancel());
-    unawaited(_playingSub?.cancel());
-    unawaited(_volumeSub?.cancel());
-    unawaited(_errorSub?.cancel());
+    for (final sub in _subs) {
+      unawaited(sub.cancel());
+    }
     _desktopUi.dispose();
     unawaited(_player.dispose());
     super.dispose();
@@ -574,14 +549,20 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         controlsBuilder = _locked
             ? (_) => const SizedBox.shrink()
             : subtitleVideoControlsBuilder(
+                title: _currentVideo.name,
+                onClose: () => Navigator.of(context).pop(),
                 onSubtitleTap: () => unawaited(_showSubtitlePicker()),
-                onSpeedTap: _onSpeedTap,
+                onSpeedTap: () => unawaited(
+                  showSpeedPicker(
+                    context,
+                    currentSpeed: _speed,
+                    onSelected: _setSpeed,
+                  ),
+                ),
                 onAudioTap: _audioTracks.length > 1
                     ? () => unawaited(_showAudioPicker())
                     : null,
-                onLockTap: () {
-                  setState(() => _locked = true);
-                },
+                onLockTap: () => setState(() => _locked = true),
                 locked: _locked,
               );
       }
@@ -618,9 +599,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
           if (!isDesktop && _locked)
             Positioned.fill(
               child: PlayerLockOverlay(
-                onUnlock: () {
-                  setState(() => _locked = false);
-                },
+                onUnlock: () => setState(() => _locked = false),
               ),
             ),
           if (!isDesktop && !_locked && _speed != 1.0)
@@ -642,7 +621,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
           child: Stack(
             children: [
               body,
-              if (!isDesktop || _loading || _error != null)
+              // 仅加载与错误态显示外层顶栏；起播后由各平台控制层自行托管并自动隐藏顶栏。
+              if (_loading || _error != null)
                 Positioned(
                   top: 0,
                   left: 0,
@@ -660,7 +640,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   }
 
   List<AudioTrack> get _audioTracks =>
-      _tracks.audio.where((t) => t.id != 'auto' && t.id != 'no').toList();
+      filterSelectableAudioTracks(_tracks.audio);
 
   // ============================================================================
   // 键盘快捷键与静音/进度控制
@@ -680,24 +660,34 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     }
     if (_loading || _error != null) return KeyEventResult.ignored;
 
-    final VoidCallback? action = switch (key) {
-      LogicalKeyboardKey.space ||
-      LogicalKeyboardKey.keyK => () => unawaited(_player.playOrPause()),
-      LogicalKeyboardKey.arrowLeft => () => _seekBy(const Duration(seconds: -5)),
-      LogicalKeyboardKey.arrowRight => () => _seekBy(const Duration(seconds: 5)),
-      LogicalKeyboardKey.keyJ => () => _seekBy(const Duration(seconds: -10)),
-      LogicalKeyboardKey.keyL => () => _seekBy(const Duration(seconds: 10)),
-      LogicalKeyboardKey.arrowUp => () => _nudgeVolume(5),
-      LogicalKeyboardKey.arrowDown => () => _nudgeVolume(-5),
-      LogicalKeyboardKey.keyM => _toggleMute,
-      LogicalKeyboardKey.keyF => _togglePlayerFullscreen,
-      LogicalKeyboardKey.keyC => () => unawaited(_showSubtitlePicker()),
-      LogicalKeyboardKey.bracketLeft => () => _stepSpeed(-1),
-      LogicalKeyboardKey.bracketRight => () => _stepSpeed(1),
-      _ => null,
-    };
+    final action = mapPlayerShortcutKey(key);
     if (action == null) return KeyEventResult.ignored;
-    action();
+    switch (action) {
+      case PlayerShortcutAction.togglePlayPause:
+        unawaited(_player.playOrPause());
+      case PlayerShortcutAction.seekBackward5:
+        _seekBy(const Duration(seconds: -5));
+      case PlayerShortcutAction.seekForward5:
+        _seekBy(const Duration(seconds: 5));
+      case PlayerShortcutAction.seekBackward10:
+        _seekBy(const Duration(seconds: -10));
+      case PlayerShortcutAction.seekForward10:
+        _seekBy(const Duration(seconds: 10));
+      case PlayerShortcutAction.volumeUp:
+        _nudgeVolume(5);
+      case PlayerShortcutAction.volumeDown:
+        _nudgeVolume(-5);
+      case PlayerShortcutAction.toggleMute:
+        _toggleMute();
+      case PlayerShortcutAction.toggleFullscreen:
+        _togglePlayerFullscreen();
+      case PlayerShortcutAction.openSubtitles:
+        unawaited(_showSubtitlePicker());
+      case PlayerShortcutAction.speedDown:
+        _stepSpeed(-1);
+      case PlayerShortcutAction.speedUp:
+        _stepSpeed(1);
+    }
     return KeyEventResult.handled;
   }
 
@@ -724,10 +714,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   }
 
   void _seekBy(Duration delta) {
-    final duration = _player.state.duration;
-    var target = _player.state.position + delta;
-    if (target < Duration.zero) target = Duration.zero;
-    if (duration > Duration.zero && target > duration) target = duration;
+    final target = clampSeekPosition(
+      _player.state.position + delta,
+      _player.state.duration,
+    );
     unawaited(_player.seek(target));
     _flash(
       '${delta.isNegative ? '−' : '+'}${delta.inSeconds.abs()}s  '
@@ -779,16 +769,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   }
 
   Future<void> _applyAudioTrackId(String trackId) async {
-    final track = _firstWhereOrNull(_audioTracks, (t) => t.id == trackId);
+    final track = findByTest(_audioTracks, (t) => t.id == trackId);
     if (track == null) {
-      showSToast(context, 'That audio track is no longer available', bottom: 118);
+      _flash('That audio track is no longer available');
       return;
     }
     try {
       await _player.setAudioTrack(track);
     } catch (_) {
       if (!mounted) return;
-      showSToast(context, 'Could not switch audio track', bottom: 118);
+      _flash('Could not switch audio track');
     }
   }
 }

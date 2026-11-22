@@ -393,4 +393,18 @@ void main() {
       expect(await service.all(), isEmpty);
     });
   });
+
+  test('all() waits for an in-flight save() without returning stale state',
+      () async {
+    final saveFuture = service.save(
+      'in-flight-item',
+      const Duration(seconds: 42),
+      const Duration(seconds: 120),
+      name: 'Episode 1.mkv',
+    );
+    final entries = await service.all();
+    expect(entries.containsKey('in-flight-item'), isTrue);
+    expect(entries['in-flight-item']!.positionSeconds, 42);
+    await saveFuture;
+  });
 }

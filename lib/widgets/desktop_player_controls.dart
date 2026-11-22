@@ -1,4 +1,4 @@
-/// [INPUT]: depends on VideoState/toggleFullscreen/isFullscreen from media_kit_video, Player from media_kit, DesktopPlayerUiState, popovers, and desktop_player_hud.dart
+/// [INPUT]: depends on VideoState/toggleFullscreen/isFullscreen from media_kit_video, Player from media_kit, DesktopPlayerUiState, popovers, desktop_player_hud.dart, and desktop_player_bars.dart
 /// [OUTPUT]: provides desktopVideoControlsBuilder mouse/keyboard desktop video player HUD
 /// [POS]: widgets/ desktop-ergonomic video control overlay replacing mobile touch chrome on Windows
 /// [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -15,10 +15,9 @@ import 'package:media_kit_video/media_kit_video_controls/media_kit_video_control
     as controls;
 
 import '../core/models/drive_item.dart';
-import '../core/theme/app_theme.dart';
 import '../core/theme/smartisan_kit.dart';
 import '../pages/player/desktop_player_popovers.dart';
-import '../pages/player/subtitle_choices.dart';
+import 'desktop_player_bars.dart';
 import 'desktop_player_hud.dart';
 
 // ============================================================================
@@ -56,8 +55,6 @@ VideoControlsBuilder desktopVideoControlsBuilder({
     isLoadingOrError: isLoadingOrError,
   );
 }
-
-enum _ActivePopover { none, speed, subtitle, audio }
 
 class _DesktopPlayerControls extends StatefulWidget {
   const _DesktopPlayerControls({
@@ -101,7 +98,7 @@ class _DesktopPlayerControlsState extends State<_DesktopPlayerControls> {
   bool _playing = true;
   bool _hoveringBar = false;
   bool _playlistOpen = false;
-  _ActivePopover _popover = _ActivePopover.none;
+  DesktopActivePopover _popover = DesktopActivePopover.none;
 
   Timer? _hideTimer;
   Timer? _hudTimer;
@@ -116,7 +113,7 @@ class _DesktopPlayerControlsState extends State<_DesktopPlayerControls> {
   bool get _keepVisible =>
       !_playing ||
       _hoveringBar ||
-      _popover != _ActivePopover.none ||
+      _popover != DesktopActivePopover.none ||
       _playlistOpen;
 
   @override
@@ -171,10 +168,10 @@ class _DesktopPlayerControlsState extends State<_DesktopPlayerControls> {
     _restartHideTimer();
   }
 
-  void _setPopover(_ActivePopover next) {
+  void _setPopover(DesktopActivePopover next) {
     setState(() {
-      _popover = _popover == next ? _ActivePopover.none : next;
-      if (_popover != _ActivePopover.none) _visible = true;
+      _popover = _popover == next ? DesktopActivePopover.none : next;
+      if (_popover != DesktopActivePopover.none) _visible = true;
     });
     _restartHideTimer();
   }
@@ -183,7 +180,7 @@ class _DesktopPlayerControlsState extends State<_DesktopPlayerControls> {
     setState(() {
       _playlistOpen = !_playlistOpen;
       if (_playlistOpen) {
-        _popover = _ActivePopover.none;
+        _popover = DesktopActivePopover.none;
         _visible = true;
       }
     });
@@ -207,8 +204,8 @@ class _DesktopPlayerControlsState extends State<_DesktopPlayerControls> {
   }
 
   void _onCanvasTap() {
-    if (_popover != _ActivePopover.none) {
-      setState(() => _popover = _ActivePopover.none);
+    if (_popover != DesktopActivePopover.none) {
+      setState(() => _popover = DesktopActivePopover.none);
       _restartHideTimer();
       return;
     }
@@ -233,8 +230,8 @@ class _DesktopPlayerControlsState extends State<_DesktopPlayerControls> {
     final key = event.logicalKey;
 
     if (key == LogicalKeyboardKey.escape) {
-      if (_popover != _ActivePopover.none) {
-        setState(() => _popover = _ActivePopover.none);
+      if (_popover != DesktopActivePopover.none) {
+        setState(() => _popover = DesktopActivePopover.none);
         return KeyEventResult.handled;
       }
       if (_playlistOpen) {
@@ -291,7 +288,7 @@ class _DesktopPlayerControlsState extends State<_DesktopPlayerControls> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyC) {
-      _setPopover(_ActivePopover.subtitle);
+      _setPopover(DesktopActivePopover.subtitle);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.bracketLeft) {
@@ -402,7 +399,7 @@ class _DesktopPlayerControlsState extends State<_DesktopPlayerControls> {
                           _hoveringBar = false;
                           _restartHideTimer();
                         },
-                        child: _DesktopTopBar(
+                        child: DesktopPlayerTopBar(
                           title: ui.video.name,
                           currentIndex: ui.currentIndex,
                           totalCount: ui.playableSiblings.length,
@@ -442,7 +439,7 @@ class _DesktopPlayerControlsState extends State<_DesktopPlayerControls> {
                           _hoveringBar = false;
                           _restartHideTimer();
                         },
-                        child: _DesktopBottomBar(
+                        child: DesktopPlayerBottomBar(
                           player: _player,
                           ui: ui,
                           fullscreen: fullscreen,
@@ -462,7 +459,7 @@ class _DesktopPlayerControlsState extends State<_DesktopPlayerControls> {
                 ),
 
                 // 底部锚定浮层菜单（倍速 / 字幕 / 音轨）
-                if (_popover != _ActivePopover.none)
+                if (_popover != DesktopActivePopover.none)
                   Positioned(
                     right: (_playlistOpen ? 300.0 : 0.0) + 18.0,
                     bottom: 84,
@@ -476,41 +473,41 @@ class _DesktopPlayerControlsState extends State<_DesktopPlayerControls> {
                         _restartHideTimer();
                       },
                       child: switch (_popover) {
-                        _ActivePopover.speed => DesktopSpeedPopover(
+                        DesktopActivePopover.speed => DesktopSpeedPopover(
                           currentSpeed: ui.speed,
                           onSelected: (speed) {
                             widget.onSelectSpeed(speed);
-                            setState(() => _popover = _ActivePopover.none);
+                            setState(() => _popover = DesktopActivePopover.none);
                             _restartHideTimer();
                           },
                         ),
-                        _ActivePopover.subtitle => DesktopTrackPopover(
+                        DesktopActivePopover.subtitle => DesktopTrackPopover(
                           title: 'Subtitles',
                           groups: ui.subtitleGroups,
                           selectedId: ui.selectedSubtitleId,
                           onSelected: (id) {
                             widget.onSelectSubtitle(id);
-                            setState(() => _popover = _ActivePopover.none);
+                            setState(() => _popover = DesktopActivePopover.none);
                             _restartHideTimer();
                           },
                           footerLabel: 'Subtitle appearance…',
                           footerIcon: SGlyphs.textSize,
                           onFooterTap: () {
-                            setState(() => _popover = _ActivePopover.none);
+                            setState(() => _popover = DesktopActivePopover.none);
                             widget.onOpenSubtitleAppearance();
                           },
                         ),
-                        _ActivePopover.audio => DesktopTrackPopover(
+                        DesktopActivePopover.audio => DesktopTrackPopover(
                           title: 'Audio track',
                           groups: ui.audioGroups,
                           selectedId: ui.selectedAudioId,
                           onSelected: (id) {
                             widget.onSelectAudio(id);
-                            setState(() => _popover = _ActivePopover.none);
+                            setState(() => _popover = DesktopActivePopover.none);
                             _restartHideTimer();
                           },
                         ),
-                        _ActivePopover.none => const SizedBox.shrink(),
+                        DesktopActivePopover.none => const SizedBox.shrink(),
                       },
                     ),
                   ),
@@ -539,232 +536,6 @@ class _DesktopPlayerControlsState extends State<_DesktopPlayerControls> {
             );
           },
         ),
-      ),
-    );
-  }
-}
-
-// ============================================================================
-// 桌面端顶部栏与底部控制栏
-// ============================================================================
-
-class _DesktopTopBar extends StatelessWidget {
-  const _DesktopTopBar({
-    required this.title,
-    required this.currentIndex,
-    required this.totalCount,
-    required this.playlistOpen,
-    required this.onBack,
-    this.onTogglePlaylist,
-  });
-
-  final String title;
-  final int currentIndex;
-  final int totalCount;
-  final bool playlistOpen;
-  final VoidCallback onBack;
-  final VoidCallback? onTogglePlaylist;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.black.withValues(alpha: 0.72),
-            Colors.transparent,
-          ],
-        ),
-      ),
-      child: Row(
-        children: [
-          DesktopPlayerBarIconButton(
-            icon: SGlyphs.arrowLeft,
-            tooltip: 'Back (Esc)',
-            onTap: onBack,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 14.5,
-                fontWeight: FontWeight.w600,
-                shadows: [Shadow(blurRadius: 8, color: Colors.black54)],
-              ),
-            ),
-          ),
-          if (totalCount > 1 && currentIndex >= 0) ...[
-            const SizedBox(width: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(SRadii.pill),
-              ),
-              child: Text(
-                '${currentIndex + 1} / $totalCount',
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                  fontFeatures: AppTheme.tabularFigures,
-                ),
-              ),
-            ),
-          ],
-          if (onTogglePlaylist != null) ...[
-            const SizedBox(width: 8),
-            DesktopPlayerBarIconButton(
-              icon: SGlyphs.playlist,
-              tooltip: 'Playlist',
-              active: playlistOpen,
-              onTap: onTogglePlaylist!,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _DesktopBottomBar extends StatelessWidget {
-  const _DesktopBottomBar({
-    required this.player,
-    required this.ui,
-    required this.fullscreen,
-    required this.activePopover,
-    required this.playlistOpen,
-    required this.onInteract,
-    required this.onSelectVideo,
-    required this.onToggleMute,
-    required this.onTogglePopover,
-    required this.onTogglePlaylist,
-    required this.onToggleFullscreen,
-  });
-
-  final Player player;
-  final DesktopPlayerUiState ui;
-  final bool fullscreen;
-  final _ActivePopover activePopover;
-  final bool playlistOpen;
-  final VoidCallback onInteract;
-  final ValueChanged<DriveItem> onSelectVideo;
-  final VoidCallback onToggleMute;
-  final ValueChanged<_ActivePopover> onTogglePopover;
-  final VoidCallback onTogglePlaylist;
-  final VoidCallback onToggleFullscreen;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.sp;
-    final hasSubActive =
-        ui.selectedSubtitleId != null &&
-        ui.selectedSubtitleId != subtitleOffId;
-    final hasMultipleAudio =
-        ui.audioGroups.isNotEmpty && ui.audioGroups.first.choices.length > 1;
-    final hasPlaylist = ui.playableSiblings.length > 1;
-
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Colors.transparent, Color(0xDB000000)],
-        ),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 26, 16, 10),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          DesktopSeekBar(player: player, onInteract: onInteract),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              StreamBuilder<bool>(
-                stream: player.stream.playing,
-                initialData: player.state.playing,
-                builder: (context, snap) {
-                  final playing = snap.data ?? false;
-                  return DesktopPlayerBarIconButton(
-                    icon: playing ? SGlyphs.pause : SGlyphs.play,
-                    tooltip: playing ? 'Pause (Space)' : 'Play (Space)',
-                    size: 20,
-                    onTap: () {
-                      onInteract();
-                      unawaited(player.playOrPause());
-                    },
-                  );
-                },
-              ),
-              if (hasPlaylist) ...[
-                DesktopPlayerBarIconButton(
-                  icon: SGlyphs.skipPrevious,
-                  tooltip: 'Previous video',
-                  onTap: ui.hasPrevious
-                      ? () => onSelectVideo(ui.previousVideo!)
-                      : null,
-                ),
-                DesktopPlayerBarIconButton(
-                  icon: SGlyphs.skipNext,
-                  tooltip: 'Next video',
-                  onTap: ui.hasNext ? () => onSelectVideo(ui.nextVideo!) : null,
-                ),
-              ],
-              const SizedBox(width: 4),
-              DesktopInlineVolumeControl(
-                player: player,
-                onInteract: onInteract,
-                onToggleMute: onToggleMute,
-              ),
-              const SizedBox(width: 10),
-              DesktopPlayerTimeLabel(player: player),
-              const Spacer(),
-              DesktopSpeedTextButton(
-                speed: ui.speed,
-                active: activePopover == _ActivePopover.speed,
-                accent: p.accent,
-                onTap: () => onTogglePopover(_ActivePopover.speed),
-              ),
-              const SizedBox(width: 4),
-              DesktopPlayerBarIconButton(
-                icon: SGlyphs.subtitles,
-                tooltip: 'Subtitles (C)',
-                active: activePopover == _ActivePopover.subtitle,
-                showDot: hasSubActive,
-                onTap: () => onTogglePopover(_ActivePopover.subtitle),
-              ),
-              if (hasMultipleAudio)
-                DesktopPlayerBarIconButton(
-                  icon: SGlyphs.headphones,
-                  tooltip: 'Audio track',
-                  active: activePopover == _ActivePopover.audio,
-                  onTap: () => onTogglePopover(_ActivePopover.audio),
-                ),
-              if (hasPlaylist)
-                DesktopPlayerBarIconButton(
-                  icon: SGlyphs.playlist,
-                  tooltip: 'Playlist',
-                  active: playlistOpen,
-                  onTap: onTogglePlaylist,
-                ),
-              DesktopPlayerBarIconButton(
-                icon: fullscreen ? SGlyphs.fullscreenExit : SGlyphs.fullscreen,
-                tooltip: fullscreen ? 'Exit fullscreen (F)' : 'Fullscreen (F)',
-                onTap: () {
-                  onInteract();
-                  onToggleFullscreen();
-                },
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

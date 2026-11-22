@@ -1,4 +1,4 @@
-/// [INPUT]: depends on AppLayout, DesktopSettingsView, showFolderPicker, showSubtitleStyleEditor, authProvider, driveProvider, and folderProvider
+/// [INPUT]: depends on AppInfo, AppLayout, DesktopSettingsView, showFolderPicker, showSubtitleStyleEditor, authProvider, driveProvider, and folderProvider
 /// [OUTPUT]: provides SettingsPage adaptive account, library, and subtitle settings view
 /// [POS]: pages/ settings tab routing between desktop two-column studio and mobile grouped cards
 /// [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -8,6 +8,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../config/app_info.dart';
 
 import '../core/layout/app_layout.dart';
 import '../core/theme/smartisan_kit.dart';
@@ -97,8 +99,8 @@ class SettingsPage extends ConsumerWidget {
                   children: const [
                     SmartisanTile(
                       leading: Icon(SGlyphs.info),
-                      title: Text('OneDrive Video Player'),
-                      detail: 'v1.0.0',
+                      title: Text(AppInfo.name),
+                      detail: AppInfo.version,
                     ),
                   ],
                 ),

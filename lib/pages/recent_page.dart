@@ -108,7 +108,20 @@ class _RecentPageState extends ConsumerState<RecentPage> {
 
     return Column(
       children: [
-        SafeArea(bottom: false, child: const SAppBar(title: 'Recent')),
+        SafeArea(
+          bottom: false,
+          child: SAppBar(
+            title: 'Recent',
+            actions: [
+              if (recent.isNotEmpty)
+                SBarGlyphButton(
+                  icon: SGlyphs.trash,
+                  semanticLabel: 'Clear all recent plays',
+                  onTap: () => unawaited(_clearAllRecent()),
+                ),
+            ],
+          ),
+        ),
         Expanded(
           child: recent.isEmpty
               ? EmptyState(

@@ -414,14 +414,12 @@ class _FolderPickerPageState extends ConsumerState<FolderPickerPage>
       );
     }
     if (items.isEmpty) {
-      return EmptyState(
+      return const EmptyState(
         icon: SGlyphs.folder,
         title: 'No folders here',
         message:
-            'This folder has no sub-folders. Pick another one, or use this '
-            'folder as your video library.',
-        actionLabel: 'Use this folder',
-        onAction: () => unawaited(confirmSelection()),
+            'This folder has no sub-folders. Pick another one, or tap "Use '
+            'this folder" below.',
       );
     }
     return SCardList(

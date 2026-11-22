@@ -177,6 +177,16 @@ class _DeviceCodeViewState extends State<_DeviceCodeView>
     super.dispose();
   }
 
+  Future<void> _copyAndOpen() async {
+    await copyCode();
+    unawaited(
+      launchUrl(
+        Uri.parse(widget.deviceCode.verificationUri),
+        mode: LaunchMode.externalApplication,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.sp;
@@ -215,8 +225,12 @@ class _DeviceCodeViewState extends State<_DeviceCodeView>
                     'Open',
                     kind: SButtonKind.small,
                     expand: false,
-                    onPressed: () =>
-                        unawaited(launchUrl(Uri.parse(dc.verificationUri))),
+                    onPressed: () => unawaited(
+                      launchUrl(
+                        Uri.parse(dc.verificationUri),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                    ),
                   ),
                 ),
                 Padding(
@@ -275,6 +289,11 @@ class _DeviceCodeViewState extends State<_DeviceCodeView>
           ],
         ),
         const SizedBox(height: 20),
+        SButton(
+          copied ? 'Copied! Opening browser…' : 'Copy code & Open browser',
+          onPressed: () => unawaited(_copyAndOpen()),
+        ),
+        const SizedBox(height: 10),
         SButton('Cancel', kind: SButtonKind.sheet, onPressed: widget.onCancel),
       ],
     );

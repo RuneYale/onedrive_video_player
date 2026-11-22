@@ -1,3 +1,9 @@
+/// [INPUT]: depends on SMotion, SPalette, SRadii/SHair, SDivider, and SPressable from smartisan/
+/// [OUTPUT]: provides SBarGlyphButton, SNavGlyphItem, SGlyphBottomNav, SCardList, and SCard
+/// [POS]: core/widgets/ Smartisan app-level extensions bridging SGlyphs and lazy list chrome without editing vendored smartisan/
+/// [PROTOCOL]: Update this header on change, then check GEMINI.md
+library;
+
 import 'package:flutter/material.dart';
 
 import '../../smartisan/smartisan_motion.dart' show SMotion;
@@ -39,16 +45,23 @@ class SBarGlyphButton extends StatelessWidget {
           scale: p ? SMotion.barIconScale : 1,
           duration: SMotion.barIconSpring,
           curve: Curves.easeOutBack,
-          child: Padding(
-            padding: const EdgeInsets.all(2),
-            child: Icon(
-              icon,
-              size: size,
-              color: !p
-                  ? base
-                  : light
-                  ? base.withValues(alpha: .7)
-                  : Color.lerp(base, const Color(0xFF000000), .35),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 40),
+            child: ColoredBox(
+              color: Colors.transparent,
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Icon(
+                  icon,
+                  size: size,
+                  color: !p
+                      ? base
+                      : light
+                      ? base.withValues(alpha: .7)
+                      : Color.lerp(base, const Color(0xFF000000), .35),
+                ),
+              ),
             ),
           ),
         ),
@@ -87,7 +100,7 @@ class SGlyphBottomNav extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         for (var i = 0; i < items.length; i++) ...[
-          if (i > 0) const SizedBox(width: 48),
+          if (i > 0) const SizedBox(width: 24),
           Semantics(
             button: true,
             selected: i == currentIndex,
@@ -96,10 +109,10 @@ class SGlyphBottomNav extends StatelessWidget {
               behavior: HitTestBehavior.opaque,
               onTap: () => onTap(i),
               child: SizedBox(
-                width: 38,
-                height: 40,
+                width: 72,
+                height: 48,
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     SizedBox(
                       height: 28,
@@ -113,14 +126,15 @@ class SGlyphBottomNav extends StatelessWidget {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 2),
                     Text(
                       items[i].label,
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.visible,
                       style: TextStyle(
-                        fontSize: 8,
-                        height: 1.2,
+                        fontSize: 10,
+                        height: 1.15,
                         color: i == currentIndex
                             ? context.sp.titleOther
                             : context.sp.subtitleOther,
@@ -153,6 +167,7 @@ class SCardList extends StatelessWidget {
     required this.itemCount,
     required this.itemBuilder,
     this.controller,
+    this.physics,
     this.storageKey,
     this.padding = const EdgeInsets.fromLTRB(12, 8, 12, 24),
     this.maxWidth = 720,
@@ -161,6 +176,7 @@ class SCardList extends StatelessWidget {
   final int itemCount;
   final NullableIndexedWidgetBuilder itemBuilder;
   final ScrollController? controller;
+  final ScrollPhysics? physics;
 
   /// Identifies the list for [PageStorage]: every folder remembers its own
   /// scroll offset, so switching folders starts at the top while going back
@@ -198,6 +214,7 @@ class SCardList extends StatelessWidget {
                     ? null
                     : PageStorageKey<String>(storageKey!),
                 controller: controller,
+                physics: physics,
                 padding: EdgeInsets.zero,
                 itemCount: itemCount,
                 itemBuilder: itemBuilder,

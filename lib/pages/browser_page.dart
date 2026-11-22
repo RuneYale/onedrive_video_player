@@ -1,5 +1,5 @@
-/// [INPUT]: depends on AppLayout, DesktopBrowserView, driveProvider, playbackProgressProvider, SubtitleMatcher, and PlayerPage
-/// [OUTPUT]: provides BrowserPage adaptive OneDrive folder and video browser
+/// [INPUT]: depends on AppLayout, DesktopBrowserView, filterAndSortDriveItems, driveProvider, desktopUiProvider, playbackProgressProvider, SubtitleMatcher, and PlayerPage
+/// [OUTPUT]: provides BrowserPage adaptive OneDrive folder and video browser with mobile pull-to-refresh, sorting, breadcrumbs, and progress actions
 /// [POS]: pages/ primary library browsing view delegating to DesktopBrowserView or mobile Smartisan card list
 /// [PROTOCOL]: Update this header on change, then check GEMINI.md
 library;
@@ -19,6 +19,7 @@ import '../core/widgets/dialogs.dart';
 import '../core/widgets/smartisan_extras.dart';
 import '../core/widgets/states.dart';
 import '../core/widgets/video_thumb.dart';
+import '../providers/desktop_ui_provider.dart';
 import '../providers/drive_provider.dart';
 import '../providers/playback_provider.dart';
 import 'desktop/desktop_browser_view.dart';
@@ -34,6 +35,8 @@ class BrowserPage extends ConsumerStatefulWidget {
 }
 
 class _BrowserPageState extends ConsumerState<BrowserPage> {
+  final _SubCountCache _subCountCache = _SubCountCache();
+
   @override
   void initState() {
     super.initState();
@@ -115,7 +118,9 @@ class _BrowserPageState extends ConsumerState<BrowserPage> {
   Widget build(BuildContext context) {
     final drive = ref.watch(driveProvider);
     final progress = ref.watch(playbackProgressProvider);
+    final ui = ref.watch(desktopUiProvider);
     final notifier = ref.read(driveProvider.notifier);
+    final uiNotifier = ref.read(desktopUiProvider.notifier);
 
     // 已有列表刷新失败时保留现有条目，仅弹出提示而不空白列表。
     ref.listen<DriveState>(driveProvider, (previous, next) {
@@ -143,6 +148,18 @@ class _BrowserPageState extends ConsumerState<BrowserPage> {
       );
     }
 
+    final sortedItems = filterAndSortDriveItems(
+      drive.items,
+      query: '',
+      sortField: ui.sortField,
+      ascending: ui.sortAscending,
+    );
+
+    String sortSuffix(BrowserSortField field) {
+      if (ui.sortField != field) return '';
+      return ui.sortAscending ? ' ↑' : ' ↓';
+    }
+
     return Column(
       children: [
         SafeArea(
@@ -161,24 +178,6 @@ class _BrowserPageState extends ConsumerState<BrowserPage> {
                 semanticLabel: 'Change video folder',
                 onTap: () => unawaited(_pickFolder()),
               ),
-              if (drive.refreshing)
-                Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: context.sp.accent,
-                    ),
-                  ),
-                )
-              else
-                SBarGlyphButton(
-                  icon: SGlyphs.refresh,
-                  semanticLabel: 'Refresh folder',
-                  onTap: notifier.refresh,
-                ),
               Builder(
                 builder: (ctx) => SBarGlyphButton(
                   icon: SGlyphs.more,
@@ -188,6 +187,28 @@ class _BrowserPageState extends ConsumerState<BrowserPage> {
                       ctx,
                       width: 260,
                       items: [
+                        SMenuItem(
+                          'Refresh folder',
+                          onTap: () => unawaited(notifier.refresh()),
+                        ),
+                        SMenuItem(
+                          'Sort by name${sortSuffix(BrowserSortField.name)}',
+                          onTap: () => unawaited(
+                            uiNotifier.setSort(BrowserSortField.name),
+                          ),
+                        ),
+                        SMenuItem(
+                          'Sort by size${sortSuffix(BrowserSortField.size)}',
+                          onTap: () => unawaited(
+                            uiNotifier.setSort(BrowserSortField.size),
+                          ),
+                        ),
+                        SMenuItem(
+                          'Sort by modified${sortSuffix(BrowserSortField.modified)}',
+                          onTap: () => unawaited(
+                            uiNotifier.setSort(BrowserSortField.modified),
+                          ),
+                        ),
                         SMenuItem(
                           'Clear all resume positions',
                           onTap: () => unawaited(_confirmClearAll()),
@@ -200,14 +221,29 @@ class _BrowserPageState extends ConsumerState<BrowserPage> {
             ],
           ),
         ),
+        if (drive.refreshing)
+          SizedBox(
+            height: 2,
+            child: LinearProgressIndicator(
+              minHeight: 2,
+              color: context.sp.accent,
+              backgroundColor: Colors.transparent,
+            ),
+          ),
+        if (drive.stack.length > 1)
+          _MobileBreadcrumbs(
+            stack: drive.stack,
+            onJumpTo: (index) => unawaited(notifier.jumpTo(index)),
+          ),
         Expanded(
           child: _Body(
             drive: drive,
+            items: sortedItems,
             progress: progress,
             subCounts: subCounts,
             onOpen: (item) => unawaited(_openItem(item)),
             onClearProgress: (item) => unawaited(_clearProgress(item)),
-            onRetry: notifier.refresh,
+            onRefresh: notifier.refresh,
             onChangeFolder: () => unawaited(_pickFolder()),
           ),
         ),
@@ -217,8 +253,6 @@ class _BrowserPageState extends ConsumerState<BrowserPage> {
 }
 
 /// 按列表实例记忆化外挂字幕计数，避免播放进度刷新时重复遍历。
-final _subCountCache = _SubCountCache();
-
 class _SubCountCache {
   List<DriveItem>? _items;
   Map<String, int>? _counts;
@@ -233,23 +267,80 @@ class _SubCountCache {
   }
 }
 
+class _MobileBreadcrumbs extends StatelessWidget {
+  const _MobileBreadcrumbs({required this.stack, required this.onJumpTo});
+
+  final List<DriveSnapshot> stack;
+  final ValueChanged<int> onJumpTo;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.sp;
+    return Container(
+      height: 30,
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: p.card,
+        border: Border(bottom: BorderSide(color: p.appBarBorder, width: 1)),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Row(
+          children: [
+            for (var i = 0; i < stack.length; i++) ...[
+              if (i > 0)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Text(
+                    '/',
+                    style: TextStyle(fontSize: 12, color: p.subtitleOther),
+                  ),
+                ),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: i == stack.length - 1 ? null : () => onJumpTo(i),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text(
+                    stack[i].folder.name,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: i == stack.length - 1
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                      color: i == stack.length - 1 ? p.title : p.accent,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _Body extends StatelessWidget {
   const _Body({
     required this.drive,
+    required this.items,
     required this.progress,
     required this.subCounts,
     required this.onOpen,
     required this.onClearProgress,
-    required this.onRetry,
+    required this.onRefresh,
     required this.onChangeFolder,
   });
 
   final DriveState drive;
+  final List<DriveItem> items;
   final Map<String, PlaybackProgress> progress;
   final Map<String, int> subCounts;
   final ValueChanged<DriveItem> onOpen;
   final ValueChanged<DriveItem> onClearProgress;
-  final VoidCallback onRetry;
+  final Future<void> Function() onRefresh;
   final VoidCallback onChangeFolder;
 
   @override
@@ -261,7 +352,7 @@ class _Body extends StatelessWidget {
       return ErrorState(
         message: drive.error!.message,
         detail: drive.error!.detail,
-        onRetry: onRetry,
+        onRetry: () => unawaited(onRefresh()),
         secondaryLabel: 'Choose another folder',
         onSecondary: onChangeFolder,
       );
@@ -272,31 +363,47 @@ class _Body extends StatelessWidget {
         title: 'This folder is empty',
         message: 'Drop some videos into this folder and refresh.',
         actionLabel: 'Refresh',
-        onAction: onRetry,
+        onAction: () => unawaited(onRefresh()),
       );
     }
 
-    return SCardList(
-      storageKey: drive.current?.id,
-      itemCount: drive.items.length,
-      itemBuilder: (context, index) {
-        final item = drive.items[index];
-        final saved = progress[item.id];
-        final resumable = item.isVideo && saved != null && !saved.isFinished;
-        return SmartisanTile(
-          leading: item.isFolder
-              ? const Icon(SGlyphs.folder)
-              : VideoThumb(url: item.thumbnailUrl),
-          title: Text(
-            item.name,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          subtitle: _subtitleFor(item, saved, subCounts[item.id] ?? 0),
-          onTap: () => onOpen(item),
-          onLongPress: resumable ? () => onClearProgress(item) : null,
-        );
-      },
+    return RefreshIndicator(
+      color: context.sp.accent,
+      onRefresh: onRefresh,
+      child: SCardList(
+        storageKey: drive.current?.id,
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount: items.length,
+        itemBuilder: (context, index) {
+          final item = items[index];
+          final saved = progress[item.id];
+          final resumable = item.isVideo && saved != null && !saved.isFinished;
+          final tile = SmartisanTile(
+            leading: item.isFolder
+                ? const Icon(SGlyphs.folder)
+                : VideoThumb(
+                    url: item.thumbnailUrl,
+                    progress: resumable ? saved.fraction : null,
+                  ),
+            title: Text(
+              item.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: _subtitleFor(item, saved, subCounts[item.id] ?? 0),
+            onTap: () => onOpen(item),
+            onLongPress: resumable ? () => onClearProgress(item) : null,
+          );
+          if (!resumable) return tile;
+          return SSwipeRow(
+            actionsWidth: 72,
+            actions: _ClearResumeSwipeAction(
+              onTap: () => onClearProgress(item),
+            ),
+            child: tile,
+          );
+        },
+      ),
     );
   }
 
@@ -324,5 +431,30 @@ class _Body extends StatelessWidget {
     }
     if (parts.isEmpty) return null;
     return Text(parts.join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis);
+  }
+}
+
+class _ClearResumeSwipeAction extends StatelessWidget {
+  const _ClearResumeSwipeAction({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final red = context.sp.red;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: SizedBox.expand(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(SGlyphs.eraser, size: 19, color: red),
+            const SizedBox(height: 2),
+            Text('Clear', style: TextStyle(fontSize: 10, color: red)),
+          ],
+        ),
+      ),
+    );
   }
 }

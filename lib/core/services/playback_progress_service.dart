@@ -1,3 +1,10 @@
+/// [INPUT]: depends on SharedPreferences for persisting JSON-encoded playback resume records
+/// [OUTPUT]: provides PlaybackProgress and serialized PlaybackProgressService store
+/// [POS]: core/services/ local watch-progress and recent-play persistence layer
+/// [PROTOCOL]: Update this header on change, then check GEMINI.md
+library;
+
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -125,25 +132,40 @@ class PlaybackProgressService {
   /// a finished entry. Static (not per-instance) so that multiple service
   /// instances sharing the same SharedPreferences backing stay serialized,
   /// which also keeps the constructor const.
-  static Future<void> _queue = Future.value();
+  /// Serializes all mutating operations (save/clear/clearAll). Reset to null
+  /// once the active queue drains so tests across zones never retain a stale
+  /// zone-bound Future.
+  static Future<void>? _queue;
 
   /// Chains [mutation] onto [_queue] so mutations run one at a time, in call
-  /// order, and returns a future that completes when this mutation is done.
-  static Future<void> _enqueue(Future<void> Function() mutation) {
-    final result = _queue.then((_) => mutation());
-    // Errors propagate to the caller via [result]; the queue itself must keep
-    // running, so swallow them on the queue branch.
-    _queue = result.catchError((Object _) {});
-    return result;
+  /// order, and returns when this mutation is done.
+  static Future<void> _enqueue(Future<void> Function() mutation) async {
+    final previous = _queue;
+    final gate = Completer<void>();
+    _queue = gate.future;
+    try {
+      if (previous != null) await previous;
+      await mutation();
+    } finally {
+      if (identical(_queue, gate.future)) _queue = null;
+      gate.complete();
+    }
   }
 
   /// Every stored resume point, tolerant to damage.
   ///
-  /// One malformed entry (an old build, a half-written value, a changed field
-  /// type) used to invalidate the whole blob and silently erase the user's
-  /// entire resume history; now the bad rows are skipped and the rest load.
-  /// The next save rewrites the blob without them.
+  /// Waits for any in-flight mutation in [_queue] before reading so callers
+  /// such as post-playback refresh always observe the latest committed write.
   Future<Map<String, PlaybackProgress>> all() async {
+    final pending = _queue;
+    if (pending != null) await pending;
+    return _readAllUnlocked();
+  }
+
+  /// Reads all valid progress entries directly from storage without waiting on
+  /// [_queue]. Only call from serialized [_enqueue] mutations or after awaiting
+  /// [_queue].
+  Future<Map<String, PlaybackProgress>> _readAllUnlocked() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_kProgressMap);
     if (raw == null || raw.isEmpty) return <String, PlaybackProgress>{};
@@ -152,26 +174,24 @@ class PlaybackProgressService {
     try {
       decoded = jsonDecode(raw);
     } catch (_) {
-      // Not JSON at all: nothing recoverable.
+      // 非合法 JSON 时无法恢复，直接返回空映射。
       return <String, PlaybackProgress>{};
     }
     if (decoded is! Map<String, dynamic>) return <String, PlaybackProgress>{};
 
-    // v1 wraps the map so the layout can evolve; the bare map is the
-    // pre-versioning format written by older builds.
+    // v1 使用带版本号的外层信封，兼容旧版直接存储的扁平映射。
     final entries = decoded['v'] is int && decoded['entries'] is Map
         ? decoded['entries'] as Map<String, dynamic>
         : decoded;
 
-    // Build a *modifiable* map: Map.map() returns an unmodifiable view and
-    // save()/clear() mutate the result, so copy entries explicitly.
+    // 显式构造可变 Map，供 _enqueue 内的读写改操作就地更新。
     final result = <String, PlaybackProgress>{};
     entries.forEach((id, value) {
       if (value is! Map<String, dynamic>) return;
       try {
         result[id] = PlaybackProgress.fromMap(value);
       } catch (_) {
-        // Skip just this row.
+        // 单条损坏时跳过该条，保留其余观看记录。
       }
     });
     return result;
@@ -200,7 +220,7 @@ class PlaybackProgressService {
   }) async {
     if (position <= Duration.zero) return;
     return _enqueue(() async {
-      final entries = await all();
+      final entries = await _readAllUnlocked();
       final existing = entries[itemId];
       final progress = PlaybackProgress(
         positionSeconds: position.inMilliseconds / 1000.0,
@@ -212,8 +232,7 @@ class PlaybackProgressService {
         parentId: parentId ?? existing?.parentId,
       );
       if (progress.isFinished) {
-        // Do not store ~100% resume points; a finished video restarts from
-        // the beginning next time.
+        // 已看至片尾（>=95%）则清理续播点，下次打开从头播放。
         entries.remove(itemId);
       } else {
         entries[itemId] = progress;
@@ -225,7 +244,7 @@ class PlaybackProgressService {
 
   Future<void> clear(String itemId) async {
     return _enqueue(() async {
-      final entries = await all();
+      final entries = await _readAllUnlocked();
       if (entries.remove(itemId) != null) await _writeAll(entries);
     });
   }

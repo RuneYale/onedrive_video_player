@@ -331,7 +331,12 @@ class _DesktopDeviceCodePanelState extends State<_DesktopDeviceCodePanel>
 
   Future<void> _copyAndOpen() async {
     await copyCode();
-    unawaited(launchUrl(Uri.parse(widget.deviceCode.verificationUri)));
+    unawaited(
+      launchUrl(
+        Uri.parse(widget.deviceCode.verificationUri),
+        mode: LaunchMode.externalApplication,
+      ),
+    );
   }
 
   @override

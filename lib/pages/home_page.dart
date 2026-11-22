@@ -1,5 +1,5 @@
-/// [INPUT]: depends on AppLayout, showFolderPicker, DesktopShell, folderProvider, and tab pages
-/// [OUTPUT]: provides HomePage adaptive app shell routing between desktop sidebar and mobile bottom nav
+/// [INPUT]: depends on AppLayout, showFolderPicker, DesktopShell, driveProvider, folderProvider, and tab pages
+/// [OUTPUT]: provides HomePage adaptive app shell routing between desktop sidebar and mobile bottom nav with nested folder PopScope
 /// [POS]: pages/ top-level authenticated workspace shell
 /// [PROTOCOL]: Update this header on change, then check GEMINI.md
 library;
@@ -13,6 +13,7 @@ import '../core/layout/app_layout.dart';
 import '../core/theme/smartisan_kit.dart';
 import '../core/widgets/smartisan_extras.dart';
 import '../core/widgets/states.dart';
+import '../providers/drive_provider.dart';
 import '../providers/folder_provider.dart';
 import 'browser_page.dart';
 import 'desktop/desktop_shell.dart';
@@ -51,31 +52,44 @@ class _HomePageState extends ConsumerState<HomePage> {
       );
     }
 
-    return Scaffold(
-      backgroundColor: context.sp.page,
-      body: IndexedStack(
-        index: _index,
-        children: [
-          if (folder == null)
-            _FolderPrompt(onPick: () => unawaited(_pickFolder()))
-          else
-            const BrowserPage(),
-          RecentPage(onBrowseVideos: () => setState(() => _index = 0)),
-          const SettingsPage(),
-        ],
-      ),
-      bottomNavigationBar: Container(
-        color: context.sp.card,
-        child: SafeArea(
-          top: false,
-          child: SGlyphBottomNav(
-            currentIndex: _index,
-            onTap: (i) => setState(() => _index = i),
-            items: const [
-              SNavGlyphItem('Videos', SGlyphs.film),
-              SNavGlyphItem('Recent', SGlyphs.history),
-              SNavGlyphItem('Settings', SGlyphs.settings),
-            ],
+    final canGoBackInBrowser =
+        _index == 0 &&
+        folder != null &&
+        ref.watch(driveProvider.select((s) => s.canGoBack));
+
+    return PopScope(
+      canPop: !canGoBackInBrowser,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && canGoBackInBrowser) {
+          unawaited(ref.read(driveProvider.notifier).goBack());
+        }
+      },
+      child: Scaffold(
+        backgroundColor: context.sp.page,
+        body: IndexedStack(
+          index: _index,
+          children: [
+            if (folder == null)
+              _FolderPrompt(onPick: () => unawaited(_pickFolder()))
+            else
+              const BrowserPage(),
+            RecentPage(onBrowseVideos: () => setState(() => _index = 0)),
+            const SettingsPage(),
+          ],
+        ),
+        bottomNavigationBar: Container(
+          color: context.sp.card,
+          child: SafeArea(
+            top: false,
+            child: SGlyphBottomNav(
+              currentIndex: _index,
+              onTap: (i) => setState(() => _index = i),
+              items: const [
+                SNavGlyphItem('Videos', SGlyphs.film),
+                SNavGlyphItem('Recent', SGlyphs.history),
+                SNavGlyphItem('Settings', SGlyphs.settings),
+              ],
+            ),
           ),
         ),
       ),

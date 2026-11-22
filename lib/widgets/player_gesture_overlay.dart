@@ -1,9 +1,16 @@
+/// [INPUT]: depends on Player from media_kit, SGlyphs, and formatDuration from utils/format.dart
+/// [OUTPUT]: provides PlayerGestureOverlay, BrightnessHelper, and VolumeHelper touch gesture layer
+/// [POS]: widgets/ mobile player transparent drag-gesture layer for seek, brightness, and system volume
+/// [PROTOCOL]: Update this header on change, then check GEMINI.md
+library;
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 
 import '../core/theme/smartisan_kit.dart' show SGlyphs;
+import '../core/utils/format.dart';
 
 /// A transparent gesture layer placed on top of the [Video] widget.
 ///
@@ -44,15 +51,15 @@ class PlayerGestureOverlay extends StatefulWidget {
 }
 
 class _PlayerGestureOverlayState extends State<PlayerGestureOverlay> {
-  /// Height of the bottom controls zone (seek bar etc.). Drags starting
-  /// here are left to the video controls underneath instead of being
-  /// claimed by this overlay.
+  /// 顶部与底部控制栏保护区：起始落点位于保护区内的拖拽让渡给控制栏本身（如进度条或顶栏）。
+  static const double _topControlsZone = 72;
   static const double _bottomControlsZone = 120;
 
   _GestureType? _gesture;
   Offset? _start;
 
-  bool _inBottomControlsZone(double localDy) {
+  bool _inControlsZone(double localDy) {
+    if (localDy <= _topControlsZone) return true;
     final height = context.size?.height;
     if (height == null) return false;
     return localDy >= height - _bottomControlsZone;
@@ -88,7 +95,7 @@ class _PlayerGestureOverlayState extends State<PlayerGestureOverlay> {
   // --- Horizontal drag = seek --------------------------------------------
 
   void _onHorizontalDragStart(DragStartDetails d) {
-    if (!widget.enabled || _inBottomControlsZone(d.localPosition.dy)) return;
+    if (!widget.enabled || _inControlsZone(d.localPosition.dy)) return;
     _gesture = _GestureType.seek;
     _start = d.globalPosition;
     _seekFrom = widget.player.state.position;
@@ -116,7 +123,7 @@ class _PlayerGestureOverlayState extends State<PlayerGestureOverlay> {
   // --- Vertical drag = brightness / volume -------------------------------
 
   void _onVerticalDragStart(DragStartDetails d) {
-    if (!widget.enabled || _inBottomControlsZone(d.localPosition.dy)) return;
+    if (!widget.enabled || _inControlsZone(d.localPosition.dy)) return;
     _start = d.globalPosition;
     final w = MediaQuery.of(context).size.width;
     if (d.globalPosition.dx < w / 2 && widget.brightnessHelper != null) {
@@ -268,7 +275,7 @@ class _SeekPreview extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Text(
-                '$sign${_formatDuration(absDelta)}',
+                '$sign${formatDuration(absDelta)}',
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 14,
@@ -280,7 +287,7 @@ class _SeekPreview extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            _formatDuration(to),
+            formatDuration(to),
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.7),
               fontSize: 12,
@@ -345,17 +352,4 @@ abstract class BrightnessHelper {
 abstract class VolumeHelper {
   double get current;
   Future<void> set(double value);
-}
-
-// ---------------------------------------------------------------------------
-// Util
-// ---------------------------------------------------------------------------
-
-String _formatDuration(Duration d) {
-  final h = d.inHours;
-  final m = d.inMinutes.remainder(60);
-  final s = d.inSeconds.remainder(60);
-  final mm = m.toString().padLeft(2, '0');
-  final ss = s.toString().padLeft(2, '0');
-  return h > 0 ? '$h:$mm:$ss' : '$m:$ss';
 }

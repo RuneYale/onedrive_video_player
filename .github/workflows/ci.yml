@@ -27,3 +27,6 @@ jobs:
 
       - name: Test
         run: flutter test
+
+      - name: Build Windows (Debug)
+        run: flutter build windows --debug
