@@ -1,5 +1,5 @@
 # OneDrive Video Player - Cross-platform OneDrive streaming video player
-Flutter 3.47+ + Dart 3.13+ + Riverpod 3.3+ + Dio 5.4+ + media_kit 1.2+ (libmpv) + Smartisan OS UI + Windows Desktop UI
+Flutter 3.50+ + Dart 3.14+ + material_ui 1.11+ + Riverpod 3.5+ + Dio 5.11+ + media_kit 1.2+ (libmpv) + Smartisan OS UI + Windows Desktop UI
 
 <directory>
 lib/ - Application source (6 subdirectories: config, core, pages, providers, smartisan, widgets)

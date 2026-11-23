@@ -121,9 +121,9 @@ Rendered screens of every page (light + dark) live in
 [`docs/screenshots/`](docs/screenshots).
 
 ## Prerequisites
-- Flutter 3.47+ (stable channel)
+- Flutter 3.50+ (stable channel)
 - **Windows**: Visual Studio 2022 with the "Desktop development with C++" workload
-- **Android**: Android SDK (API 21+); Android Studio recommended (provides JDK)
+- **Android**: Android SDK (API 24+); Android Studio recommended (provides JDK)
 
 ## 1. Register an Azure app (required once)
 1. https://portal.azure.com → Microsoft Entra ID → App registrations → New registration.

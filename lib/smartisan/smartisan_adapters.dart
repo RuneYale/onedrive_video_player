@@ -4,7 +4,7 @@ import 'smartisan_palette.dart';
 import 'smartisan_widgets.dart';
 
 import 'package:flutter/gestures.dart' show DragStartBehavior;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Drop-in Material Switch adapter. Styling arguments are accepted for source
 /// compatibility; the Smartisan palette owns the appearance.

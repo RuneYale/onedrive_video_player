@@ -8,7 +8,7 @@
 //
 // Units are logical pixels (dp) — the kit is designed at 432dp wide, which is exactly a Smartisan R2.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Colours. Names follow the Figma variables (Grey/*, Blue/*) plus semantic aliases.
 class SColors {

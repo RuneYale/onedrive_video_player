@@ -3,7 +3,7 @@
 import 'smartisan_accent.dart';
 import 'smartisan_palette.dart';
 import 'smartisan_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 extension SmartisanComponentPalette on SPalette {
   Color get switchGroove => isDark ? groove : card;

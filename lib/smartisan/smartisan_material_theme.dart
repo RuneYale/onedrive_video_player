@@ -13,8 +13,8 @@ import 'smartisan_accent.dart';
 import 'smartisan_icons.dart';
 import 'smartisan_widgets.dart' show SIcon;
 
-import 'package:flutter/cupertino.dart' show CupertinoThemeData;
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoThemeData;
+import 'package:material_ui/material_ui.dart';
 
 abstract final class SmartisanMaterialTheme {
   static ColorScheme _baseScheme(bool isDark) {

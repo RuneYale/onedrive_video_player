@@ -15,7 +15,7 @@
 // Overscroll: elastic rubber band, no glow / stretch.                         → SmartisanScrollBehavior
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'smartisan_palette.dart';
 

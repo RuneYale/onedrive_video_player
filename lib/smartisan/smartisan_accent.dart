@@ -7,7 +7,7 @@
 // colour; every accent-coloured element is derived from it, so screens never
 // mix pink with blue.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class SmartisanAccent {
   const SmartisanAccent(this.name, this.color);

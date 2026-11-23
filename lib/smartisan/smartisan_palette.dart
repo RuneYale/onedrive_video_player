@@ -10,7 +10,7 @@
 // kit-exact constant table.
 
 import 'smartisan_accent.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 @immutable
 class SPalette extends ThemeExtension<SPalette> {

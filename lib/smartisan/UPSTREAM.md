@@ -1,7 +1,7 @@
 # Vendored: Smartisan OS UI Kit (Unofficial) — Flutter port
 
 These files are **not written by this project**. They are the Flutter kit
-shipped with the `smartisan-ui` skill, copied verbatim (except for the three
+shipped with the `smartisan-ui` skill, copied verbatim (except for the four
 patches below) so the whole app can follow Smartisan OS without depending on a
 third-party package.
 
@@ -48,6 +48,10 @@ extension) as the app's single import.
 3. **`smartisan_interaction.dart` / `smartisan_widgets.dart`**: four
    fire-and-forget `HapticFeedback` / animation futures are wrapped in
    `unawaited(...)` to satisfy this project's `discarded_futures` lint.
+4. **All kit files (`package:material_ui` / `package:cupertino_ui`)**: migrated
+   imports from deprecated `package:flutter/material.dart` and
+   `package:flutter/cupertino.dart` to `package:material_ui/material_ui.dart`
+   and `package:cupertino_ui/cupertino_ui.dart` for Flutter 3.50+.
 
 `analysis_options.yaml` excludes this directory from analysis because of those
 style differences; the code is still compiled by every build.

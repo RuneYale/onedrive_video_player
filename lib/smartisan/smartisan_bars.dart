@@ -11,7 +11,7 @@ import 'smartisan_palette.dart';
 import 'smartisan_widgets.dart'
     show SIcon, SInsetShadow;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Brand-coloured top bar. Paints behind the status bar and switches the
 /// status bar icons to light.

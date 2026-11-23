@@ -4,7 +4,7 @@
 /// [PROTOCOL]: Update this header on change, then check GEMINI.md
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../smartisan/smartisan_motion.dart' show SMotion;
 import '../../smartisan/smartisan_palette.dart';

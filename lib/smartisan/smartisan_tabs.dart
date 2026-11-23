@@ -10,7 +10,7 @@
 
 import 'smartisan_palette.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class SmartisanTabBar extends StatelessWidget implements PreferredSizeWidget {
   const SmartisanTabBar({

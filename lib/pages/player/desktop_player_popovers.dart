@@ -4,7 +4,7 @@
 /// [PROTOCOL]: Update this header on change, then check GEMINI.md
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/drive_item.dart';
 import '../../core/services/playback_progress_service.dart';

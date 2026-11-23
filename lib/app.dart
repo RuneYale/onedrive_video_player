@@ -1,4 +1,4 @@
-/// [INPUT]: depends on AppTheme, AppLayout, DesktopWindowFrame, auth/drive/folder providers, HomePage, and LoginPage
+/// [INPUT]: depends on MaterialUiCompatibilityBridge from material_ui, AppTheme, AppLayout, DesktopWindowFrame, auth/drive/folder providers, HomePage, and LoginPage
 /// [OUTPUT]: provides OneDriveVideoApp root MaterialApp with platform-aware scroll behavior, custom desktop titlebar, and auth gate
 /// [POS]: lib/ root widget mounting theme, scroll physics, desktop chrome, and authentication router
 /// [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -6,7 +6,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/layout/app_layout.dart';
@@ -37,10 +37,16 @@ class OneDriveVideoApp extends ConsumerWidget {
       // Rows and bars have fixed heights by design (56/48/54dp). Text still
       // honours the system font scale, but capping it keeps very large
       // accessibility sizes from overflowing those rows.
-      builder: (context, child) => MediaQuery.withClampedTextScaling(
-        maxScaleFactor: 1.3,
-        child: DesktopWindowFrame(
-          child: child ?? const SizedBox.shrink(),
+      builder: (context, child) =>
+          // 桥接仍依赖 legacy flutter/material.dart 的 media_kit_video（SubtitleView / fullscreen），
+          // 待 media_kit_video 迁移至 material_ui 后可移除。
+          // ignore: deprecated_member_use
+          MaterialUiCompatibilityBridge(
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.3,
+          child: DesktopWindowFrame(
+            child: child ?? const SizedBox.shrink(),
+          ),
         ),
       ),
       home: const _AuthGate(),
