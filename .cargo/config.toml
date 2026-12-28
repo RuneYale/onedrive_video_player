@@ -1,0 +1,5 @@
+# Prevent MSVC cl.exe D8050 ("failed to get command line into debug records")
+# when cc-rs compiles C/C++ dependencies (nsh-platform-windows, aws-lc-sys, etc.)
+# with -Z7 on Windows. Local workspace crates keep full debug symbols.
+[profile.dev.package."*"]
+debug = false

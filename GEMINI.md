@@ -10,6 +10,7 @@ docs/ - Visual references and project documentation
 </directory>
 
 <config>
+.cargo/config.toml - Cargo config disabling third-party dev debuginfo to avoid Windows MSVC `cl.exe D8050` `-Z7` failures
 nsh.json - NSH application manifest, entry (`App.tsx`), and local Rust `odvp-native` dependency
 tsconfig.json - TypeScript 7 strict type-check configuration extending `.nsh/tsconfig.json`
 App.tsx - NSH application entry point registering fonts, stores, root desktop `<Window>`, and page router
