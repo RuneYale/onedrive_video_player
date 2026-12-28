@@ -6,27 +6,35 @@ on:
   pull_request:
 
 jobs:
-  analyze-and-test:
-    # The suite exercises the Windows DPAPI bindings natively and the app
-    # targets Windows/Android, so the Windows runner is the truthful one.
+  check-and-test:
     runs-on: windows-latest
     timeout-minutes: 25
+    env:
+      CARGO_TARGET_DIR: ${{ runner.temp }}\nsh-target
     steps:
       - uses: actions/checkout@v6
 
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
 
-      - name: Install dependencies
-        run: flutter pub get
+      - name: Install Native Shell (nsh)
+        shell: pwsh
+        run: |
+          irm https://nsh.dev/install.ps1 | iex
+          echo "$HOME\.nsh\bin" >> $env:GITHUB_PATH
 
-      - name: Analyze
-        run: flutter analyze
+      - name: Rust unit tests (ext/odvp-native)
+        shell: pwsh
+        run: cargo test --manifest-path ext/odvp-native/Cargo.toml
 
-      - name: Test
-        run: flutter test
+      - name: NSH type check
+        shell: pwsh
+        run: nsh check
 
-      - name: Build Windows (Debug)
-        run: flutter build windows --debug
+      - name: NSH test suite
+        shell: pwsh
+        run: nsh test
+
+      - name: NSH bundle build
+        shell: pwsh
+        run: nsh build

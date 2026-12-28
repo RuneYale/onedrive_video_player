@@ -1,23 +1,20 @@
-# OneDrive Video Player - Cross-platform OneDrive streaming video player
-Flutter 3.50+ + Dart 3.14+ + material_ui 1.11+ + Riverpod 3.5+ + Dio 5.11+ + media_kit 1.2+ (libmpv) + Smartisan OS UI + Windows Desktop UI
+# OneDrive Video Player - Native Shell (NSH) Windows desktop OneDrive video player
+Native Shell (NSH) 0.11.0 + TypeScript/TSX (QuickJS) + Rust 2024 (`ext/odvp-native`) + DirectComposition / DXGI SwapChain / ANGLE EGL + libmpv + Windows DPAPI + Smartisan OS UI
 
 <directory>
-lib/ - Application source (6 subdirectories: config, core, pages, providers, smartisan, widgets)
-lib/config/ - Azure Entra ID OAuth client configuration and centralized app metadata
-lib/core/ - Shared domain primitives (7 subdirectories: errors, layout, models, services, theme, utils, widgets)
-lib/pages/ - Adaptive screens and platform shells (2 subdirectories: desktop, player)
-lib/providers/ - Riverpod notifiers for auth, drive navigation, folder root, playback progress, subtitle style, and desktop UI preferences
-lib/smartisan/ - Vendored Smartisan OS UI kit and Phosphor glyph font wrapper
-lib/widgets/ - Player control overlays and live subtitle appearance studio
-test/ - Unit and widget smoke/desktop test suites (1 subdirectory: support)
-windows/ - Win32 runner host (borderless custom frame, Registry window state persistence) and CMake build configuration
-android/ - Android runner, manifest, Keystore channel, and player brightness/volume channels
+src/ - NSH TSX application source (9 subdirectories: config, models, services, stores, utils, theme, components, player, pages)
+ext/odvp-native/ - Rust NSH native extension exporting Windows DPAPI SecretStore, MpvRuntime probe, and DirectComposition libmpv NativeComponent (`com.odvp.mpv_video`)
+tests/ - NSH TypeScript unit tests for core services, subtitle matching, sorting, and persistence
+assets/ - Bundled SmartisanGlyphs Phosphor fill icon font (`assets/fonts/smartisan_glyphs.ttf`) and local Windows DLL drop folder (`assets/native/windows/`)
+docs/ - Visual references and project documentation
 </directory>
 
 <config>
-pubspec.yaml - Dart/Flutter dependencies and SmartisanGlyphs font asset
-analysis_options.yaml - Strict Dart analyzer and async/future lint rules
-.github/workflows/ci.yml - Windows runner CI executing pub get, analyze, test, and Windows debug build
+nsh.json - NSH application manifest, entry (`App.tsx`), and local Rust `odvp-native` dependency
+tsconfig.json - TypeScript 7 strict type-check configuration extending `.nsh/tsconfig.json`
+App.tsx - NSH application entry point registering fonts, stores, root desktop `<Window>`, and page router
+ext/odvp-native/Cargo.toml - Rust native extension crate manifest targeting `nsh-core` and `nsh-platform-windows` 0.11
+.github/workflows/ci.yml - Windows CI running Rust tests, `nsh check`, `nsh test`, and `nsh build`
 README.md - Project setup, architecture overview, and usage documentation
 </config>
 

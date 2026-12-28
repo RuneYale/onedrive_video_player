@@ -4,55 +4,30 @@
 *.pyc
 *.swp
 .DS_Store
-.atom/
-.build/
-.buildlog/
-.history
-.svn/
-.swiftpm/
-migrate_working_dir/
-
-# IntelliJ related
-*.iml
-*.ipr
-*.iws
 .idea/
+*.iml
 
-# The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
-#.vscode/
+# Native Shell (NSH) & Rust build artifacts
+.nsh/
+/target/
+/ext/*/target/
+nsh.lock
 
-# Flutter/Dart/Pub related
-**/doc/api/
-**/ios/Flutter/.last_build_id
+# Local Windows native video binaries (libmpv-2.dll, libEGL.dll, libGLESv2.dll)
+assets/native/windows/*.dll
+.deps-backup/
+
+# Legacy local build leftovers
 .dart_tool/
 .flutter-plugins-dependencies
-.pub-cache/
-.pub/
 /build/
 /coverage/
 
-# Symbolication related
-app.*.symbols
-
-# Obfuscation related
-app.*.map.json
-
-# Android Studio will place build artifacts here
-/android/app/debug
-/android/app/profile
-/android/app/release
-
-# Session/temp artifacts (tool redirection output, flags, logs)
+# Session/temp artifacts
 .*_out.txt
 .*_err.txt
 .*.txt
 .app_pid
 .build.done
 *_done.flag
-*.log
-
-# Local backup of media_kit native binaries (ANGLE/libmpv), re-downloadable
-.deps-backup/
 *.done

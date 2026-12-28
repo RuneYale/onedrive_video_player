@@ -1,0 +1,12 @@
+{
+  "name": "OneDrive Video Player",
+  "id": "com.odvp.player",
+  "version": "2.0.0",
+  "build": 1,
+  "entry": "App.tsx",
+  "dependencies": {
+    "odvp-native": {
+      "path": "ext/odvp-native"
+    }
+  }
+}

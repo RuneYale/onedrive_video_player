@@ -1,0 +1,578 @@
+/**
+ * [INPUT]: depends on View, Text from nsh; depends on Slider from nsh/base; depends on DriveItem from ../models/drive; depends on AudioChoice, SubtitleChoice, SubtitleChoiceGroups from ../models/subtitle; depends on formatDuration from ../utils/format; depends on palette, SRadii, SHair from ../theme/smartisan; depends on SGlyph, SIconButton, SPrimaryButton, SSecondaryButton from ../components/; depends on PlayerSeekBar, PlayerPlaylistDrawer, PLAYLIST_DRAWER_WIDTH, PlayerSpeedPopover, PlayerTrackPopover, PLAYBACK_RATES from ./
+ * [OUTPUT]: exports PlayerOverlays, PLAYBACK_RATES, and HudFeedback type
+ * [POS]: gradient-only (no backdropFilter) player chrome composing PlayerSeekBar, PlayerTrackPopovers, center HUD/error, and PlayerPlaylistDrawer
+ * [PROTOCOL]: Update this header on change, then check GEMINI.md
+ */
+
+import { Text, View } from "nsh";
+import { Slider } from "nsh/base";
+import type { DriveItem } from "../models/drive";
+import type {
+  AudioChoice,
+  SubtitleChoice,
+  SubtitleChoiceGroups,
+} from "../models/subtitle";
+import { formatDuration } from "../utils/format";
+import type { SGlyphName } from "../theme/glyphs";
+import { SHair, SRadii, palette } from "../theme/smartisan";
+import {
+  SIconButton,
+  SPrimaryButton,
+  SSecondaryButton,
+} from "../components/SControls";
+import { SGlyph } from "../components/SGlyph";
+import {
+  PLAYLIST_DRAWER_WIDTH,
+  PlayerPlaylistDrawer,
+} from "./PlayerPlaylistDrawer";
+import { PlayerSeekBar } from "./PlayerSeekBar";
+import {
+  PLAYBACK_RATES,
+  PlayerSpeedPopover,
+  PlayerTrackPopover,
+} from "./PlayerTrackPopovers";
+
+export { PLAYBACK_RATES };
+
+export interface HudFeedback {
+  icon: SGlyphName;
+  label: string;
+}
+
+export interface PlayerOverlaysProps {
+  visible: boolean;
+  title: string;
+  subtitleText?: string;
+  playing: boolean;
+  buffering: boolean;
+  loadingStream: boolean;
+  error: string | null;
+  position: number;
+  duration: number;
+  buffered: number;
+  volume: number;
+  muted: boolean;
+  rate: number;
+  fullscreen: boolean;
+  hud: HudFeedback | null;
+  playlist: readonly DriveItem[];
+  currentVideoId: string;
+  playlistOpen: boolean;
+  hasPrev: boolean;
+  hasNext: boolean;
+  subtitleGroups: SubtitleChoiceGroups;
+  selectedSubtitleId: string;
+  audioChoices: readonly AudioChoice[];
+  selectedAudioId: string;
+  speedOpen: boolean;
+  tracksOpen: boolean;
+  onSpeedOpenChange: (open: boolean) => void;
+  onTracksOpenChange: (open: boolean) => void;
+  onHoverBarChange: (hovering: boolean) => void;
+  onBack: () => void;
+  onRetry: () => void;
+  onTogglePlay: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+  onSeek: (seconds: number) => void;
+  onVolumeChange: (volume: number) => void;
+  onToggleMute: () => void;
+  onRateChange: (rate: number) => void;
+  onSelectSubtitle: (choice: SubtitleChoice) => void;
+  onSelectAudio: (choice: AudioChoice) => void;
+  onToggleFullscreen: () => void;
+  onTogglePlaylist: () => void;
+  onSelectPlaylistItem: (item: DriveItem) => void;
+  onOpenSubtitleStyle: () => void;
+}
+
+export function PlayerOverlays(props: PlayerOverlaysProps) {
+  const rightInset = () => (props.playlistOpen ? PLAYLIST_DRAWER_WIDTH : 0);
+
+  return (
+    <View
+      style={{
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        zIndex: 10,
+        pointerEvents: "box-none",
+      }}
+    >
+      {/* Top Translucent Gradient Bar */}
+      <If when={props.visible}>
+        <View
+          onMouseEnter={() => props.onHoverBarChange(true)}
+          onMouseLeave={() => props.onHoverBarChange(false)}
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: rightInset(),
+            paddingHorizontal: 18,
+            paddingTop: 14,
+            paddingBottom: 28,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+            backgroundImage:
+              "linear-gradient(180deg, rgba(11,11,15,0.88) 0%, rgba(11,11,15,0.44) 64%, rgba(11,11,15,0) 100%)",
+            zIndex: 15,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 10,
+              flex: 1,
+              minWidth: 0,
+            }}
+          >
+            {/* Show back button and full title in fullscreen (when DesktopTitleBar is hidden) */}
+            <If when={props.fullscreen}>
+              <SIconButton
+                icon="arrowLeft"
+                label="Back to library"
+                dark
+                size={34}
+                iconSize={16}
+                onPress={props.onBack}
+              />
+            </If>
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <If when={props.fullscreen}>
+                <Text
+                  style={{
+                    fontSize: 14.5,
+                    fontWeight: "600",
+                    color: "#FFFFFF",
+                    numberOfLines: 1,
+                    textOverflow: "ellipsis",
+                    userSelect: "none",
+                  }}
+                >
+                  {props.title}
+                </Text>
+              </If>
+              <If when={props.subtitleText}>
+                {(sub) => (
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontWeight: "500",
+                      color: "rgba(255, 255, 255, 0.72)",
+                      fontVariant: ["tabular-nums"],
+                      numberOfLines: 1,
+                      textOverflow: "ellipsis",
+                      userSelect: "none",
+                    }}
+                  >
+                    {sub()}
+                  </Text>
+                )}
+              </If>
+            </View>
+          </View>
+
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <SIconButton
+              icon="sliders"
+              label="Subtitle appearance"
+              dark
+              size={32}
+              iconSize={15}
+              onPress={props.onOpenSubtitleStyle}
+            />
+            <If when={props.playlist.length > 0}>
+              <View
+                role="button"
+                accessibilityLabel="Toggle playlist"
+                onPress={props.onTogglePlaylist}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                  height: 32,
+                  paddingHorizontal: 10,
+                  borderRadius: SRadii.sm,
+                  backgroundColor: props.playlistOpen
+                    ? "rgba(91, 135, 235, 0.34)"
+                    : "rgba(255, 255, 255, 0.10)",
+                  borderWidth: SHair.thin,
+                  borderColor: props.playlistOpen
+                    ? "rgba(91, 135, 235, 0.65)"
+                    : "rgba(255, 255, 255, 0.12)",
+                  cursor: "pointer",
+                }}
+                hoverStyle={{
+                  backgroundColor: props.playlistOpen
+                    ? "rgba(91, 135, 235, 0.42)"
+                    : "rgba(255, 255, 255, 0.18)",
+                }}
+              >
+                <SGlyph name="playlist" size={14} color="#FFFFFF" />
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: "600",
+                    color: "#FFFFFF",
+                    fontVariant: ["tabular-nums"],
+                    userSelect: "none",
+                  }}
+                >
+                  {props.playlist.length}
+                </Text>
+              </View>
+            </If>
+          </View>
+        </View>
+      </If>
+
+      {/* Center Buffering Indicator */}
+      <If when={(props.buffering || props.loadingStream) && !props.error}>
+        <View
+          style={{
+            position: "absolute",
+            top: 0,
+            bottom: 0,
+            left: 0,
+            right: rightInset(),
+            alignItems: "center",
+            justifyContent: "center",
+            pointerEvents: "none",
+            zIndex: 12,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 10,
+              paddingHorizontal: 16,
+              paddingVertical: 10,
+              borderRadius: SRadii.pill,
+              backgroundColor: "rgba(14, 14, 18, 0.84)",
+              borderWidth: SHair.base,
+              borderColor: "rgba(255, 255, 255, 0.14)",
+            }}
+          >
+            <SGlyph name="loading" size={16} color={palette().accent} spin />
+            <Text
+              style={{
+                fontSize: 13,
+                fontWeight: "500",
+                color: "#FFFFFF",
+                userSelect: "none",
+              }}
+            >
+              {props.loadingStream ? "Preparing stream…" : "Buffering…"}
+            </Text>
+          </View>
+        </View>
+      </If>
+
+      {/* Center Transient HUD Capsule */}
+      <If when={props.error ? null : props.hud}>
+        {(hud) => (
+          <View
+            style={{
+              position: "absolute",
+              top: 0,
+              bottom: 0,
+              left: 0,
+              right: rightInset(),
+              alignItems: "center",
+              justifyContent: "center",
+              pointerEvents: "none",
+              zIndex: 18,
+            }}
+          >
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 9,
+                paddingHorizontal: 18,
+                paddingVertical: 10,
+                borderRadius: SRadii.pill,
+                backgroundColor: "rgba(14, 14, 18, 0.86)",
+                borderWidth: SHair.base,
+                borderColor: "rgba(255, 255, 255, 0.16)",
+                boxShadow: "0 8px 24px rgba(0, 0, 0, 0.45)",
+              }}
+            >
+              <SGlyph name={hud().icon} size={16} color="#FFFFFF" />
+              <Text
+                style={{
+                  fontSize: 13.5,
+                  fontWeight: "600",
+                  color: "#FFFFFF",
+                  fontVariant: ["tabular-nums"],
+                  userSelect: "none",
+                }}
+              >
+                {hud().label}
+              </Text>
+            </View>
+          </View>
+        )}
+      </If>
+
+      {/* Center Error Overlay */}
+      <If when={props.error}>
+        {(err) => (
+          <View
+            style={{
+              position: "absolute",
+              top: 0,
+              bottom: 0,
+              left: 0,
+              right: rightInset(),
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: "rgba(11, 11, 15, 0.78)",
+              padding: 24,
+              zIndex: 20,
+            }}
+          >
+            <View
+              style={{
+                width: 420,
+                maxWidth: "100%",
+                padding: 22,
+                borderRadius: SRadii.xl,
+                backgroundColor: "rgba(24, 24, 30, 0.96)",
+                borderWidth: SHair.base,
+                borderColor: "rgba(255, 255, 255, 0.14)",
+                alignItems: "center",
+                gap: 12,
+              }}
+            >
+              <SGlyph name="warningCircle" size={28} color="#E5645A" />
+              <Text
+                style={{
+                  fontSize: 15,
+                  fontWeight: "600",
+                  color: "#FFFFFF",
+                  textAlign: "center",
+                }}
+              >
+                Playback failed
+              </Text>
+              <Text
+                style={{
+                  fontSize: 12.5,
+                  lineHeight: 19,
+                  color: "rgba(255, 255, 255, 0.72)",
+                  textAlign: "center",
+                }}
+              >
+                {err()}
+              </Text>
+              <View style={{ flexDirection: "row", gap: 10, marginTop: 6 }}>
+                <SPrimaryButton
+                  label="Retry"
+                  icon="refresh"
+                  compact
+                  onPress={props.onRetry}
+                />
+                <SSecondaryButton label="Back" compact onPress={props.onBack} />
+              </View>
+            </View>
+          </View>
+        )}
+      </If>
+
+      {/* Bottom Translucent Gradient Controls Bar */}
+      <If when={props.visible}>
+        <View
+          onMouseEnter={() => props.onHoverBarChange(true)}
+          onMouseLeave={() => props.onHoverBarChange(false)}
+          style={{
+            position: "absolute",
+            left: 0,
+            right: rightInset(),
+            bottom: 0,
+            paddingHorizontal: 18,
+            paddingTop: 28,
+            paddingBottom: 14,
+            gap: 8,
+            backgroundImage:
+              "linear-gradient(0deg, rgba(11,11,15,0.94) 0%, rgba(11,11,15,0.68) 62%, rgba(11,11,15,0) 100%)",
+            zIndex: 15,
+          }}
+        >
+          <PlayerSeekBar
+            position={props.position}
+            duration={props.duration}
+            buffered={props.buffered}
+            onSeek={props.onSeek}
+          />
+
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+            }}
+          >
+            {/* Left Transport + Volume + Time */}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <SIconButton
+                icon="skipPrevious"
+                label="Previous video"
+                dark
+                size={32}
+                iconSize={15}
+                disabled={!props.hasPrev}
+                onPress={props.onPrev}
+              />
+              <View
+                role="button"
+                accessibilityLabel={props.playing ? "Pause" : "Play"}
+                onPress={props.onTogglePlay}
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 18,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: "rgba(255, 255, 255, 0.14)",
+                  borderWidth: SHair.thin,
+                  borderColor: "rgba(255, 255, 255, 0.18)",
+                  cursor: "pointer",
+                }}
+                hoverStyle={{ backgroundColor: "rgba(255, 255, 255, 0.22)" }}
+              >
+                <SGlyph
+                  name={props.playing ? "pause" : "play"}
+                  size={16}
+                  color="#FFFFFF"
+                />
+              </View>
+              <SIconButton
+                icon="skipNext"
+                label="Next video"
+                dark
+                size={32}
+                iconSize={15}
+                disabled={!props.hasNext}
+                onPress={props.onNext}
+              />
+
+              {/* Inline Volume */}
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                  marginLeft: 6,
+                }}
+              >
+                <SIconButton
+                  icon={props.muted || props.volume <= 0 ? "mute" : "volume"}
+                  label={props.muted ? "Unmute" : "Mute"}
+                  dark
+                  size={30}
+                  iconSize={15}
+                  onPress={props.onToggleMute}
+                />
+                <Slider
+                  value={props.muted ? 0 : props.volume}
+                  min={0}
+                  max={100}
+                  step={1}
+                  accessibilityLabel="Volume"
+                  onChange={(e) => {
+                    const val = Array.isArray(e.value) ? e.value[0] : e.value;
+                    props.onVolumeChange(Math.round(val));
+                  }}
+                  style={{ width: 78 }}
+                  trackStyle={{
+                    height: 22,
+                    justifyContent: "center",
+                    cursor: "pointer",
+                  }}
+                  indicatorStyle={{
+                    height: 3.5,
+                    borderRadius: 2,
+                    backgroundColor: "rgba(255, 255, 255, 0.24)",
+                  }}
+                  rangeStyle={{
+                    height: 3.5,
+                    borderRadius: 2,
+                    backgroundColor: "#FFFFFF",
+                  }}
+                  thumbStyle={{
+                    width: 11,
+                    height: 11,
+                    borderRadius: 6,
+                    backgroundColor: "#FFFFFF",
+                  }}
+                />
+              </View>
+
+              <Text
+                style={{
+                  marginLeft: 8,
+                  fontSize: 12.5,
+                  fontWeight: "500",
+                  color: "rgba(255, 255, 255, 0.88)",
+                  fontVariant: ["tabular-nums"],
+                  userSelect: "none",
+                }}
+              >
+                {`${formatDuration(props.position)} / ${formatDuration(props.duration)}`}
+              </Text>
+            </View>
+
+            {/* Right Popovers + Fullscreen */}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <PlayerSpeedPopover
+                open={props.speedOpen}
+                rate={props.rate}
+                onOpenChange={props.onSpeedOpenChange}
+                onRateChange={props.onRateChange}
+              />
+              <PlayerTrackPopover
+                open={props.tracksOpen}
+                subtitleGroups={props.subtitleGroups}
+                selectedSubtitleId={props.selectedSubtitleId}
+                audioChoices={props.audioChoices}
+                selectedAudioId={props.selectedAudioId}
+                onOpenChange={props.onTracksOpenChange}
+                onSelectSubtitle={props.onSelectSubtitle}
+                onSelectAudio={props.onSelectAudio}
+                onOpenSubtitleStyle={props.onOpenSubtitleStyle}
+              />
+              <SIconButton
+                icon={props.fullscreen ? "fullscreenExit" : "fullscreen"}
+                label={props.fullscreen ? "Exit fullscreen" : "Fullscreen"}
+                dark
+                size={32}
+                iconSize={15}
+                onPress={props.onToggleFullscreen}
+              />
+            </View>
+          </View>
+        </View>
+      </If>
+
+      {/* Right-Side 300px Playlist Drawer */}
+      <If when={props.playlistOpen}>
+        <PlayerPlaylistDrawer
+          items={props.playlist}
+          currentId={props.currentVideoId}
+          onSelect={props.onSelectPlaylistItem}
+          onClose={props.onTogglePlaylist}
+        />
+      </If>
+    </View>
+  );
+}
