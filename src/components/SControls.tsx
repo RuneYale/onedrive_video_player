@@ -1,6 +1,6 @@
 /**
- * [INPUT]: depends on View, Text, Overlay, signal from nsh; depends on palette, SRadii, SSpace, SHair from ../theme/smartisan; depends on SGlyph
- * [OUTPUT]: exports SPrimaryButton, SSecondaryButton, SIconButton, SSegmentedControl, SCardSection, SListRow, SStateView, toastStore, and ToastHost
+ * [INPUT]: depends on View, Text, Overlay, signal from nsh; depends on palette, SRadii, SSpace, SType, SHair from ../theme/smartisan; depends on SGlyph
+ * [OUTPUT]: exports SPrimaryButton, SSecondaryButton, SIconButton, SSegmentedControl, SSectionTitle, SCardSection, SListRow, SStateView, toastStore, and ToastHost
  * [POS]: foundational Smartisan OS control kit in src/components/, shared across all desktop pages and modals
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
@@ -8,7 +8,7 @@
 import { Overlay, Text, View, signal } from "nsh";
 import type { JSX, StyleProp, ViewStyle } from "nsh";
 import type { SGlyphName } from "../theme/glyphs";
-import { SHair, SRadii, SSpace, palette } from "../theme/smartisan";
+import { SHair, SRadii, SSpace, SType, palette } from "../theme/smartisan";
 import { SGlyph } from "./SGlyph";
 
 // ============================================================================
@@ -57,21 +57,21 @@ export function ToastHost() {
         >
           <View
             style={{
-              paddingHorizontal: 18,
-              paddingVertical: 9,
-              borderRadius: SRadii.pill,
+              paddingHorizontal: SSpace.md,
+              paddingVertical: SSpace.sm,
+              borderRadius: SRadii.sm,
               backgroundColor: palette().toastTop,
               backgroundImage: palette().toastGradient,
-              borderWidth: SHair.base,
+              borderWidth: SHair.thin,
               borderColor: palette().toastBorder,
-              boxShadow: palette().dialogShadow,
+              boxShadow: palette().cardShadow,
               maxWidth: 460,
             }}
           >
             <Text
               style={{
-                fontSize: 13,
-                fontWeight: "500",
+                fontSize: SType.body,
+                fontWeight: "600",
                 color: palette().toastText,
                 textAlign: "center",
                 userSelect: "none",
@@ -118,13 +118,13 @@ export function SPrimaryButton(props: SButtonProps) {
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "center",
-          gap: 7,
+          gap: SSpace.xs,
           height: props.compact ? 30 : 36,
-          paddingHorizontal: props.compact ? 12 : 18,
+          paddingHorizontal: props.compact ? SSpace.sm : SSpace.md,
           borderRadius: SRadii.sm,
           backgroundColor: palette().accent,
           backgroundImage: palette().primaryGradient,
-          borderWidth: SHair.base,
+          borderWidth: SHair.thin,
           borderColor: palette().accentBorder,
           boxShadow: palette().buttonShadow,
           cursor: isDisabled() ? "not-allowed" : "pointer",
@@ -137,9 +137,10 @@ export function SPrimaryButton(props: SButtonProps) {
       }}
       activeStyle={{
         backgroundImage: palette().primaryPressedGradient,
+        borderColor: palette().accentBorderPressed,
       }}
       disabledStyle={{
-        opacity: 0.48,
+        opacity: 0.4,
       }}
     >
       <If when={props.loading}>
@@ -150,7 +151,7 @@ export function SPrimaryButton(props: SButtonProps) {
       </If>
       <Text
         style={{
-          fontSize: props.compact ? 12.5 : 13.5,
+          fontSize: props.compact ? SType.body : SType.label,
           fontWeight: "600",
           color: "#FFFFFF",
           userSelect: "none",
@@ -190,9 +191,9 @@ export function SSecondaryButton(props: SSecondaryButtonProps) {
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "center",
-          gap: 6,
+          gap: SSpace.xs,
           height: props.compact ? 30 : 36,
-          paddingHorizontal: props.compact ? 11 : 15,
+          paddingHorizontal: props.compact ? SSpace.sm : SSpace.md,
           borderRadius: SRadii.sm,
           backgroundColor: props.dark
             ? props.active
@@ -203,7 +204,7 @@ export function SSecondaryButton(props: SSecondaryButtonProps) {
               : palette().card,
           backgroundImage:
             props.active || props.dark ? undefined : palette().secondaryGradient,
-          borderWidth: SHair.base,
+          borderWidth: SHair.thin,
           borderColor: props.dark
             ? props.active
               ? palette().accent
@@ -242,7 +243,7 @@ export function SSecondaryButton(props: SSecondaryButtonProps) {
             : `linear-gradient(180deg, ${palette().knobPressedTop} 0%, ${palette().knobPressedBottom} 100%)`,
       }}
       disabledStyle={{
-        opacity: 0.45,
+        opacity: 0.4,
       }}
     >
       <If when={props.loading}>
@@ -253,7 +254,7 @@ export function SSecondaryButton(props: SSecondaryButtonProps) {
       </If>
       <Text
         style={{
-          fontSize: props.compact ? 12.5 : 13.5,
+          fontSize: props.compact ? SType.body : SType.label,
           fontWeight: "500",
           color: fgColor(),
           userSelect: "none",
@@ -333,7 +334,11 @@ export function SIconButton(props: SIconButtonProps) {
 }
 
 // ============================================================================
-// Smartisan Recessed Segmented Control
+// Smartisan Tab Bar (Segmented Control)
+// ----------------------------------------------------------------------------
+// Kit `.s-tabs`: white frame, hairline separators, and a recessed grey
+// selected segment with white content. The accent color is not used here:
+// one screen keeps one accent, and toolbars hold several of these controls.
 // ============================================================================
 
 export interface SegmentedOption<T> {
@@ -356,60 +361,56 @@ export function SSegmentedControl<T>(props: SSegmentedControlProps<T>) {
       style={[
         {
           flexDirection: "row",
-          alignItems: "center",
-          height: props.compact ? 30 : 32,
-          padding: 2,
+          alignItems: "stretch",
+          height: props.compact ? 28 : 30,
           borderRadius: SRadii.sm,
           backgroundColor: palette().tabFrameBottom,
           backgroundImage: `linear-gradient(180deg, ${palette().tabFrameTop} 0%, ${palette().tabFrameBottom} 100%)`,
-          borderWidth: SHair.base,
+          borderWidth: SHair.thin,
           borderColor: palette().tabFrameBorder,
-          gap: 2,
+          overflow: "hidden",
           flexShrink: 0,
         },
         props.style,
       ]}
     >
       <Each of={props.options} key={(o) => String(o.value)}>
-        {(opt) => {
+        {(opt, idx) => {
           const selected = () => props.value === opt().value;
+          const fg = () => (selected() ? palette().tabSelectedText : palette().tabText);
           return (
             <View
               role="tab"
+              accessibilityLabel={opt().label ?? String(opt().value)}
               accessibilityState={{ selected: selected() }}
               onPress={() => props.onChange(opt().value)}
               style={{
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "center",
-                gap: 5,
-                height: props.compact ? 24 : 26,
-                paddingHorizontal: opt().label ? (props.compact ? 9 : 11) : 8,
-                borderRadius: SRadii.xs,
+                gap: SSpace.xxs,
+                minWidth: opt().label ? 48 : 32,
+                paddingHorizontal: opt().label ? SSpace.sm : SSpace.xs,
                 backgroundColor: selected() ? palette().tabSelectedBg : "transparent",
-                borderWidth: selected() ? SHair.thin : 0,
-                borderColor: selected() ? palette().tabSelectedBorder : "transparent",
-                boxShadow: selected() ? palette().buttonShadow : undefined,
+                boxShadow: selected() ? palette().tabSelectedShadow : undefined,
+                borderLeftWidth: idx() > 0 ? SHair.thin : 0,
+                borderLeftColor: selected() ? palette().tabSelectedBorder : palette().tabSeparator,
                 cursor: "pointer",
                 flexShrink: 0,
               }}
+              hoverStyle={selected() ? undefined : { backgroundColor: palette().cardHover }}
+              activeStyle={selected() ? undefined : { backgroundColor: palette().cardPressed }}
             >
               <If when={opt().icon}>
-                {(ic) => (
-                  <SGlyph
-                    name={ic()}
-                    size={13}
-                    color={selected() ? palette().accent : palette().tabText}
-                  />
-                )}
+                {(ic) => <SGlyph name={ic()} size={13} color={fg()} />}
               </If>
               <If when={opt().label}>
                 {(lbl) => (
                   <Text
                     style={{
-                      fontSize: 12,
-                      fontWeight: selected() ? "600" : "500",
-                      color: selected() ? palette().title : palette().tabText,
+                      fontSize: SType.caption,
+                      fontWeight: "600",
+                      color: fg(),
                       userSelect: "none",
                     }}
                   >
@@ -427,10 +428,53 @@ export function SSegmentedControl<T>(props: SSegmentedControlProps<T>) {
 
 // ============================================================================
 // Grouped Smartisan Card Section & List Row
+// ----------------------------------------------------------------------------
+// Kit grouped list: the group title sits above the card in bold grey
+// (no uppercase), the card is white with a 0.8px hairline and a wide, faint
+// shadow, and rows carry pale solid glyphs instead of tinted icon tiles.
 // ============================================================================
+
+export interface SSectionTitleProps {
+  title: string;
+  icon?: SGlyphName;
+  trailing?: JSX.Element;
+}
+
+export function SSectionTitle(props: SSectionTitleProps) {
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: SSpace.xs,
+        minHeight: 24,
+        paddingHorizontal: SSpace.xs,
+      }}
+    >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: SSpace.xs }}>
+        <If when={props.icon}>
+          {(ic) => <SGlyph name={ic()} size={13} color={palette().icon} />}
+        </If>
+        <Text
+          style={{
+            fontSize: SType.body,
+            fontWeight: "600",
+            color: palette().subtitle,
+            userSelect: "none",
+          }}
+        >
+          {props.title}
+        </Text>
+      </View>
+      {props.trailing}
+    </View>
+  );
+}
 
 export interface SCardSectionProps {
   title?: string;
+  icon?: SGlyphName;
   trailing?: JSX.Element;
   style?: StyleProp<ViewStyle>;
   contentStyle?: StyleProp<ViewStyle>;
@@ -439,41 +483,16 @@ export interface SCardSectionProps {
 
 export function SCardSection(props: SCardSectionProps) {
   return (
-    <View style={[{ gap: 8 }, props.style]}>
-      <If when={props.title || props.trailing}>
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            paddingHorizontal: 4,
-          }}
-        >
-          <If when={props.title}>
-            {(t) => (
-              <Text
-                style={{
-                  fontSize: 12,
-                  fontWeight: "600",
-                  letterSpacing: 0.4,
-                  textTransform: "uppercase",
-                  color: palette().subtitle,
-                  userSelect: "none",
-                }}
-              >
-                {t()}
-              </Text>
-            )}
-          </If>
-          {props.trailing}
-        </View>
+    <View style={[{ gap: SSpace.xs }, props.style]}>
+      <If when={props.title}>
+        {(t) => <SSectionTitle title={t()} icon={props.icon} trailing={props.trailing} />}
       </If>
       <View
         style={[
           {
             backgroundColor: palette().card,
             borderRadius: SRadii.lg,
-            borderWidth: SHair.base,
+            borderWidth: SHair.thin,
             borderColor: palette().border,
             boxShadow: palette().cardShadow,
             overflow: "hidden",
@@ -504,13 +523,16 @@ export function SListRow(props: SListRowProps) {
   return (
     <View
       onPress={props.onPress}
+      role={props.onPress ? "button" : undefined}
+      accessibilityLabel={props.onPress ? props.title : undefined}
       style={[
         {
           flexDirection: "row",
           alignItems: "center",
-          gap: 12,
-          paddingHorizontal: 16,
-          paddingVertical: 12,
+          gap: SSpace.sm,
+          minHeight: 54,
+          paddingHorizontal: SSpace.md,
+          paddingVertical: SSpace.sm,
           borderBottomWidth: props.divider ? SHair.thin : 0,
           borderBottomColor: palette().divider,
           cursor: props.onPress ? "pointer" : "default",
@@ -524,27 +546,25 @@ export function SListRow(props: SListRowProps) {
         {(ic) => (
           <View
             style={{
-              width: 30,
-              height: 30,
-              borderRadius: SRadii.sm,
+              width: 20,
               alignItems: "center",
               justifyContent: "center",
-              backgroundColor: props.danger ? palette().redTint : palette().page,
+              flexShrink: 0,
             }}
           >
             <SGlyph
               name={ic()}
-              size={15}
-              color={props.iconColor ?? (props.danger ? palette().red : palette().accent)}
+              size={18}
+              color={props.iconColor ?? (props.danger ? palette().red : palette().icon)}
             />
           </View>
         )}
       </If>
-      <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text
           style={{
-            fontSize: 14,
-            fontWeight: "500",
+            fontSize: SType.label,
+            fontWeight: "400",
             color: props.danger ? palette().red : palette().title,
             userSelect: "none",
             numberOfLines: 1,
@@ -557,7 +577,7 @@ export function SListRow(props: SListRowProps) {
           {(sub) => (
             <Text
               style={{
-                fontSize: 12,
+                fontSize: SType.caption,
                 color: palette().subtitle,
                 userSelect: "none",
                 numberOfLines: 2,
@@ -579,6 +599,9 @@ export function SListRow(props: SListRowProps) {
 
 // ============================================================================
 // Unified Loading / Empty / Error State View
+// ----------------------------------------------------------------------------
+// Kit `.s-empty`: a large pale glyph, a bold grey title, and a lighter hint,
+// centred without a container box.
 // ============================================================================
 
 export interface SStateViewProps {
@@ -600,48 +623,34 @@ export function SStateView(props: SStateViewProps) {
     return "film";
   };
 
+  const glyphColor = () => {
+    if (props.kind === "error") return palette().red;
+    if (props.kind === "loading") return palette().accent;
+    return palette().iconDisabled;
+  };
+
   return (
     <View
       style={{
         flex: 1,
         alignItems: "center",
         justifyContent: "center",
-        padding: SSpace.xxl,
-        gap: 12,
+        padding: SSpace.lg,
+        gap: SSpace.sm,
       }}
     >
-      <View
-        style={{
-          width: 52,
-          height: 52,
-          borderRadius: SRadii.xl,
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor:
-            props.kind === "error" ? palette().redTint : palette().card,
-          borderWidth: SHair.base,
-          borderColor:
-            props.kind === "error" ? palette().red : palette().border,
-        }}
-      >
-        <SGlyph
-          name={resolvedIcon()}
-          size={24}
-          color={
-            props.kind === "error"
-              ? palette().red
-              : props.kind === "loading"
-                ? palette().accent
-                : palette().icon
-          }
-          spin={props.kind === "loading"}
-        />
-      </View>
+      <SGlyph
+        name={resolvedIcon()}
+        size={props.kind === "loading" ? 28 : 48}
+        color={glyphColor()}
+        spin={props.kind === "loading"}
+      />
       <Text
         style={{
-          fontSize: 15,
+          marginTop: SSpace.xs,
+          fontSize: SType.title,
           fontWeight: "600",
-          color: palette().title,
+          color: palette().titleOther,
           textAlign: "center",
           userSelect: "none",
         }}
@@ -652,11 +661,11 @@ export function SStateView(props: SStateViewProps) {
         {(msg) => (
           <Text
             style={{
-              fontSize: 13,
+              fontSize: SType.body,
               lineHeight: 20,
               color: palette().subtitle,
               textAlign: "center",
-              maxWidth: 420,
+              maxWidth: 380,
               userSelect: "none",
             }}
           >
@@ -665,7 +674,7 @@ export function SStateView(props: SStateViewProps) {
         )}
       </If>
       <If when={props.actionLabel && props.onAction}>
-        <View style={{ flexDirection: "row", gap: 10, marginTop: 6 }}>
+        <View style={{ flexDirection: "row", gap: SSpace.sm, marginTop: SSpace.sm }}>
           <SPrimaryButton
             label={props.actionLabel!}
             onPress={props.onAction}

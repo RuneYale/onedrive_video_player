@@ -1,6 +1,6 @@
 /*!
  * [INPUT]: depends on nsh_platform_windows::ComponentContext, serde_json, and crate::mpv_ffi
- * [OUTPUT]: exports PlaybackSnapshot, observe_mpv_properties(), handle_mpv_event(), and emit_progress()
+ * [OUTPUT]: exports CMD_LOADFILE/CMD_SEEK/CMD_SUB_ADD/CMD_STOP async tags, PlaybackSnapshot, observe_mpv_properties(), handle_mpv_event(), and emit_progress()
  * [POS]: libmpv event translation and JSON event emission layer used by mpv_worker inside ext/odvp-native
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
@@ -29,6 +29,25 @@ const PROP_SPEED: u64 = 8;
 const PROP_TRACK_LIST: u64 = 9;
 const PROP_VIDEO_W: u64 = 10;
 const PROP_VIDEO_H: u64 = 11;
+
+pub(crate) const CMD_LOADFILE: u64 = 1;
+pub(crate) const CMD_SEEK: u64 = 2;
+pub(crate) const CMD_SUB_ADD: u64 = 3;
+pub(crate) const CMD_STOP: u64 = 4;
+
+fn async_command_name(userdata: u64) -> &'static str {
+    match userdata {
+        CMD_LOADFILE => "loadfile",
+        CMD_SEEK => "seek",
+        CMD_SUB_ADD => "sub-add",
+        CMD_STOP => "stop",
+        _ => "unknown",
+    }
+}
+
+fn is_fatal_async_command(userdata: u64) -> bool {
+    userdata == CMD_LOADFILE
+}
 
 #[derive(Default)]
 pub(crate) struct PlaybackSnapshot {
@@ -145,9 +164,25 @@ pub(crate) fn handle_mpv_event(
         }
         MPV_EVENT_COMMAND_REPLY => {
             if ev.error < 0 {
+                let cmd = async_command_name(ev.reply_userdata);
                 let msg = mpv.lib().error_string(ev.error);
-                log::warn!("odvp-native: async mpv command failed ({}): {msg}", ev.error);
-                ctx.emit("error", json!({ "message": msg, "code": ev.error }));
+                if is_fatal_async_command(ev.reply_userdata) {
+                    log::warn!(
+                        "odvp-native: async mpv command `{cmd}` failed ({}): {msg}",
+                        ev.error
+                    );
+                    ctx.emit("error", json!({ "message": msg, "code": ev.error }));
+                } else if ev.reply_userdata == CMD_SUB_ADD {
+                    log::warn!(
+                        "odvp-native: external subtitle command `{cmd}` failed ({}): {msg}",
+                        ev.error
+                    );
+                } else {
+                    log::debug!(
+                        "odvp-native: non-fatal async mpv command `{cmd}` failed ({}): {msg}",
+                        ev.error
+                    );
+                }
             }
         }
         MPV_EVENT_PROPERTY_CHANGE => {
@@ -363,4 +398,24 @@ fn emit_tracks(mpv: &MpvClient, ctx: &ComponentContext) {
         "tracks",
         json!({ "audio": audio, "subtitles": subtitles, "video": video }),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classifies_async_command_tags_and_fatality() {
+        assert_eq!(async_command_name(CMD_LOADFILE), "loadfile");
+        assert_eq!(async_command_name(CMD_SEEK), "seek");
+        assert_eq!(async_command_name(CMD_SUB_ADD), "sub-add");
+        assert_eq!(async_command_name(CMD_STOP), "stop");
+        assert_eq!(async_command_name(999), "unknown");
+
+        assert!(is_fatal_async_command(CMD_LOADFILE));
+        assert!(!is_fatal_async_command(CMD_SEEK));
+        assert!(!is_fatal_async_command(CMD_SUB_ADD));
+        assert!(!is_fatal_async_command(CMD_STOP));
+        assert!(!is_fatal_async_command(0));
+    }
 }

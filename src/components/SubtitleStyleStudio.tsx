@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on View, Text, Scroll from nsh; depends on Dialog, Slider, Switch from nsh/base; depends on SubtitleStyle, SUBTITLE_COLOR_PRESETS from ../models/subtitle; depends on subtitleStyleStore from ../stores/subtitleStyleStore; depends on palette, PLAYER_SURFACE, SRadii, SHair from ../theme/smartisan; depends on SGlyph and SControls
+ * [INPUT]: depends on View, Text, Scroll from nsh; depends on Dialog, Slider, Switch from nsh/base; depends on t from ../i18n; depends on SubtitleStyle, SUBTITLE_COLOR_PRESETS from ../models/subtitle; depends on subtitleStyleStore from ../stores/subtitleStyleStore; depends on palette, PLAYER_SURFACE, SRadii, SHair from ../theme/smartisan; depends on SGlyph and SControls
  * [OUTPUT]: exports SubtitleStyleStudio embeddable live editor and SubtitleStyleDialog player modal
  * [POS]: real-time subtitle appearance studio in src/components/, embedded in SettingsPage and popped as modal in PlayerPage
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -8,6 +8,7 @@
 import { Scroll, Text, View } from "nsh";
 import type { TextShadowLayer } from "nsh";
 import { Dialog, Slider, Switch } from "nsh/base";
+import { t } from "../i18n";
 import { SUBTITLE_COLOR_PRESETS } from "../models/subtitle";
 import type { SubtitleStyle } from "../models/subtitle";
 import { subtitleStyleStore } from "../stores/subtitleStyleStore";
@@ -22,12 +23,13 @@ import {
 } from "./SControls";
 import { SGlyph } from "./SGlyph";
 
-const WEIGHT_OPTIONS = [
-  { value: 400, label: "Regular" },
-  { value: 500, label: "Medium" },
-  { value: 600, label: "Semi" },
-  { value: 700, label: "Bold" },
-] as const;
+const getWeightOptions = () =>
+  [
+    { value: 400, label: t("subtitleStudio.weightRegular") },
+    { value: 500, label: t("subtitleStudio.weightMedium") },
+    { value: 600, label: t("subtitleStudio.weightSemi") },
+    { value: 700, label: t("subtitleStudio.weightBold") },
+  ] as const;
 
 function normalizeColorKey(color: string): string {
   return color.trim().toUpperCase();
@@ -148,7 +150,7 @@ function SubtitlePreviewStage(props: { height?: number }) {
               userSelect: "none",
             }}
           >
-            {"This is how your subtitles will look.\n字幕预览效果示例"}
+            {t("subtitleStudio.previewSample")}
           </Text>
         </View>
       </View>
@@ -161,7 +163,7 @@ function SubtitlePreviewStage(props: { height?: number }) {
           userSelect: "none",
         }}
       >
-        Live preview applies to plain-text subtitles (SRT/VTT). ASS/SSA tracks keep their embedded styling.
+        {t("subtitleStudio.previewHint")}
       </Text>
     </View>
   );
@@ -422,9 +424,9 @@ function ControlsStack() {
   return (
     <View style={{ gap: 16 }}>
       {/* Text Group */}
-      <SCardSection title="Text">
+      <SCardSection title={t("subtitleStudio.sectionText")}>
         <SliderRow
-          label="Size"
+          label={t("subtitleStudio.size")}
           valueText={`${Math.round(style().fontSize)} px`}
           value={style().fontSize}
           min={12}
@@ -434,7 +436,7 @@ function ControlsStack() {
           onChange={(fontSize) => patch({ fontSize: Math.round(fontSize) })}
         />
         <SliderRow
-          label="Line height"
+          label={t("subtitleStudio.lineHeight")}
           valueText={style().lineHeight.toFixed(2)}
           value={style().lineHeight}
           min={1}
@@ -465,17 +467,17 @@ function ControlsStack() {
               userSelect: "none",
             }}
           >
-            Weight
+            {t("subtitleStudio.weight")}
           </Text>
           <SSegmentedControl
             compact
-            options={WEIGHT_OPTIONS}
+            options={getWeightOptions()}
             value={style().fontWeight}
             onChange={(fontWeight) => patch({ fontWeight })}
           />
         </View>
         <ColorSwatchRow
-          label="Text color"
+          label={t("subtitleStudio.textColor")}
           value={style().color}
           allowTransparent={false}
           onSelect={(color) => patch({ color })}
@@ -483,16 +485,16 @@ function ControlsStack() {
       </SCardSection>
 
       {/* Background Group */}
-      <SCardSection title="Background">
+      <SCardSection title={t("subtitleStudio.sectionBackground")}>
         <SwitchRow
-          label="Show background"
+          label={t("subtitleStudio.showBackground")}
           checked={style().showBackground}
           divider={style().showBackground}
           onChange={(showBackground) => patch({ showBackground })}
         />
         <If when={style().showBackground}>
           <ColorSwatchRow
-            label="Background color"
+            label={t("subtitleStudio.backgroundColor")}
             value={style().backgroundColor}
             onSelect={(backgroundColor) => patch({ backgroundColor })}
           />
@@ -500,16 +502,16 @@ function ControlsStack() {
       </SCardSection>
 
       {/* Outline Group */}
-      <SCardSection title="Outline">
+      <SCardSection title={t("subtitleStudio.sectionOutline")}>
         <SwitchRow
-          label="Enable outline"
+          label={t("subtitleStudio.enableOutline")}
           checked={style().outlineEnabled}
           divider={style().outlineEnabled}
           onChange={(outlineEnabled) => patch({ outlineEnabled })}
         />
         <If when={style().outlineEnabled}>
           <SliderRow
-            label="Outline width"
+            label={t("subtitleStudio.outlineWidth")}
             valueText={`${style().outlineWidth.toFixed(1)} px`}
             value={style().outlineWidth}
             min={0.5}
@@ -521,7 +523,7 @@ function ControlsStack() {
             }
           />
           <ColorSwatchRow
-            label="Outline color"
+            label={t("subtitleStudio.outlineColor")}
             value={style().outlineColor}
             onSelect={(outlineColor) => patch({ outlineColor })}
           />
@@ -531,12 +533,12 @@ function ControlsStack() {
       {/* Reset Action */}
       <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
         <SSecondaryButton
-          label="Reset to defaults"
+          label={t("subtitleStudio.resetDefaults")}
           icon="undo"
           compact
           onPress={() => {
             void subtitleStyleStore.reset();
-            toastStore.show("Subtitle style reset to defaults");
+            toastStore.show(t("subtitleStudio.toastReset"));
           }}
         />
       </View>
@@ -602,7 +604,7 @@ export function SubtitleStyleDialog(props: SubtitleStyleDialogProps) {
       animation="fade"
       closeOnEscape={props.closeOnEscape ?? true}
       closeOnBackdropPress
-      accessibilityLabel="Subtitle appearance"
+      accessibilityLabel={t("subtitleStudio.title")}
       onOpenChange={(e) => {
         if (!e.open) props.onClose();
       }}
@@ -653,10 +655,14 @@ export function SubtitleStyleDialog(props: SubtitleStyleDialogProps) {
                 userSelect: "none",
               }}
             >
-              Subtitle appearance
+              {t("subtitleStudio.title")}
             </Text>
           </View>
-          <SIconButton icon="close" label="Close" onPress={props.onClose} />
+          <SIconButton
+            icon="close"
+            label={t("common.close")}
+            onPress={props.onClose}
+          />
         </View>
 
         {/* Studio Body */}
@@ -676,7 +682,11 @@ export function SubtitleStyleDialog(props: SubtitleStyleDialogProps) {
             borderTopColor: palette().border,
           }}
         >
-          <SPrimaryButton label="Done" compact onPress={props.onClose} />
+          <SPrimaryButton
+            label={t("common.done")}
+            compact
+            onPress={props.onClose}
+          />
         </View>
       </View>
     </Dialog>

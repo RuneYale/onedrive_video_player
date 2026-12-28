@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on View, Text, Clipboard, openUrl, signal from nsh; depends on AppInfo from ../config/app; depends on authStore from ../stores/authStore; depends on SGlyphName from ../theme/glyphs; depends on palette, SRadii, SHair from ../theme/smartisan; depends on DesktopTitleBar, SGlyph, SPrimaryButton, SSecondaryButton, toastStore from ../components/
+ * [INPUT]: depends on View, Text, Clipboard, openUrl, signal from nsh; depends on AppInfo from ../config/app; depends on LocaleCode, localizeAppError, t from ../i18n; depends on authStore, localeStore from ../stores/; depends on SGlyphName from ../theme/glyphs; depends on palette, SRadii, SHair from ../theme/smartisan; depends on DesktopTitleBar, SGlyph, SPrimaryButton, SSecondaryButton, SSegmentedControl, toastStore from ../components/
  * [OUTPUT]: exports LoginPage two-column Smartisan desktop Microsoft Device Code sign-in screen
  * [POS]: unauthenticated entry page in src/pages/, rendered by App.tsx when authStore.phase() is signedOut or signingIn
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -7,12 +7,24 @@
 
 import { Clipboard, Text, View, openUrl, signal } from "nsh";
 import { AppInfo } from "../config/app";
+import { type LocaleCode, localizeAppError, t } from "../i18n";
 import { authStore } from "../stores/authStore";
+import { localeStore } from "../stores/localeStore";
 import { SHair, SRadii, palette } from "../theme/smartisan";
 import { DesktopTitleBar } from "../components/DesktopTitleBar";
-import { SPrimaryButton, SSecondaryButton, toastStore } from "../components/SControls";
+import {
+  SPrimaryButton,
+  SSecondaryButton,
+  SSegmentedControl,
+  toastStore,
+} from "../components/SControls";
 import { SGlyph } from "../components/SGlyph";
 import type { SGlyphName } from "../theme/glyphs";
+
+const LOCALE_OPTIONS: readonly { value: LocaleCode; label: string }[] = [
+  { value: "zh-CN", label: "中文" },
+  { value: "en", label: "English" },
+];
 
 function FeatureItem(props: { icon: SGlyphName; title: string; detail: string }) {
   return (
@@ -72,9 +84,9 @@ export function LoginPage() {
   async function copyCode(code: string) {
     try {
       await Clipboard.writeText(code);
-      toastStore.show("Verification code copied");
+      toastStore.show(t("login.toastCodeCopied"));
     } catch {
-      toastStore.show("Failed to copy code");
+      toastStore.show(t("login.toastCopyFailed"));
     }
   }
 
@@ -82,7 +94,7 @@ export function LoginPage() {
     try {
       await openUrl(uri);
     } catch {
-      toastStore.show("Could not open browser");
+      toastStore.show(t("login.toastBrowserFailed"));
     }
   }
 
@@ -95,7 +107,7 @@ export function LoginPage() {
         backgroundColor: palette().page,
       }}
     >
-      <DesktopTitleBar title={AppInfo.name} />
+      <DesktopTitleBar title={t("app.name")} />
 
       <View
         style={{
@@ -161,7 +173,7 @@ export function LoginPage() {
                       userSelect: "none",
                     }}
                   >
-                    {AppInfo.name}
+                    {t("app.name")}
                   </Text>
                   <Text
                     style={{
@@ -171,7 +183,7 @@ export function LoginPage() {
                       userSelect: "none",
                     }}
                   >
-                    Stream your personal OneDrive video library natively on Windows.
+                    {t("login.tagline")}
                   </Text>
                 </View>
               </View>
@@ -180,32 +192,47 @@ export function LoginPage() {
               <View style={{ gap: 16 }}>
                 <FeatureItem
                   icon="cloud"
-                  title="Direct OneDrive streaming"
-                  detail="Play full-resolution videos straight from Microsoft Graph without local sync."
+                  title={t("login.featureStreamTitle")}
+                  detail={t("login.featureStreamDetail")}
                 />
                 <FeatureItem
                   icon="hd"
-                  title="Native libmpv playback"
-                  detail="Hardware-accelerated decoding with embedded and external ASS/SRT/VTT subtitles."
+                  title={t("login.featureMpvTitle")}
+                  detail={t("login.featureMpvDetail")}
                 />
                 <FeatureItem
                   icon="history"
-                  title="Automatic resume"
-                  detail="Remembers playback positions and subtitle preferences per episode."
+                  title={t("login.featureResumeTitle")}
+                  detail={t("login.featureResumeDetail")}
                 />
               </View>
             </View>
 
-            <Text
+            <View
               style={{
-                fontSize: 11.5,
-                color: palette().subtitleOther,
-                fontVariant: ["tabular-nums"],
-                userSelect: "none",
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
               }}
             >
-              {`v${AppInfo.version} · ${AppInfo.engine}`}
-            </Text>
+              <Text
+                style={{
+                  fontSize: 11.5,
+                  color: palette().subtitleOther,
+                  fontVariant: ["tabular-nums"],
+                  userSelect: "none",
+                }}
+              >
+                {`v${AppInfo.version} · ${AppInfo.engine}`}
+              </Text>
+              <SSegmentedControl
+                compact
+                options={LOCALE_OPTIONS}
+                value={localeStore.locale()}
+                onChange={(code) => void localeStore.setLocale(code)}
+              />
+            </View>
           </View>
 
           {/* Right Authentication Flow Column */}
@@ -231,7 +258,7 @@ export function LoginPage() {
                         userSelect: "none",
                       }}
                     >
-                      Sign in with Microsoft
+                      {t("login.signInWithMicrosoft")}
                     </Text>
                     <Text
                       style={{
@@ -241,7 +268,7 @@ export function LoginPage() {
                         userSelect: "none",
                       }}
                     >
-                      Authenticate securely using Microsoft Device Code sign-in. Your account password is entered only in your browser—never inside this app.
+                      {t("login.signInDesc")}
                     </Text>
                   </View>
 
@@ -268,7 +295,7 @@ export function LoginPage() {
                             color: palette().red,
                           }}
                         >
-                          {err()}
+                          {localizeAppError(err())}
                         </Text>
                       </View>
                     )}
@@ -278,10 +305,10 @@ export function LoginPage() {
                     <SPrimaryButton
                       label={
                         requesting() && !authStore.deviceCode()
-                          ? "Requesting sign-in code…"
+                          ? t("login.requestingCode")
                           : authStore.error()
-                            ? "Try again with Microsoft"
-                            : "Sign in with Microsoft"
+                            ? t("login.tryAgainWithMicrosoft")
+                            : t("login.signInWithMicrosoft")
                       }
                       icon="user"
                       loading={requesting() && !authStore.deviceCode()}
@@ -296,7 +323,7 @@ export function LoginPage() {
                         userSelect: "none",
                       }}
                     >
-                      Read-only OneDrive access · Tokens stored via Windows DPAPI
+                      {t("login.readOnlyHint")}
                     </Text>
                   </View>
                 </View>
@@ -314,7 +341,7 @@ export function LoginPage() {
                         userSelect: "none",
                       }}
                     >
-                      Complete sign-in in browser
+                      {t("login.completeInBrowser")}
                     </Text>
                     <Text
                       style={{
@@ -324,7 +351,7 @@ export function LoginPage() {
                         userSelect: "none",
                       }}
                     >
-                      Copy the code below, open Microsoft’s verification page, and approve access.
+                      {t("login.completeInBrowserDesc")}
                     </Text>
                   </View>
 
@@ -351,7 +378,7 @@ export function LoginPage() {
                         userSelect: "none",
                       }}
                     >
-                      Verification code
+                      {t("login.verificationCode")}
                     </Text>
                     <Text
                       style={{
@@ -384,13 +411,13 @@ export function LoginPage() {
                   {/* Copy + Open Browser Buttons */}
                   <View style={{ flexDirection: "row", gap: 10 }}>
                     <SSecondaryButton
-                      label="Copy code"
+                      label={t("login.copyCode")}
                       icon="copy"
                       style={{ flex: 1 }}
                       onPress={() => void copyCode(dc().userCode)}
                     />
                     <SPrimaryButton
-                      label="Open sign-in page"
+                      label={t("login.openSignInPage")}
                       icon="openExternal"
                       style={{ flex: 1.35 }}
                       onPress={() => void openVerificationPage(dc().verificationUri)}
@@ -415,11 +442,11 @@ export function LoginPage() {
                           userSelect: "none",
                         }}
                       >
-                        Waiting for confirmation…
+                        {t("login.waitingConfirm")}
                       </Text>
                     </View>
                     <SSecondaryButton
-                      label="Cancel"
+                      label={t("common.cancel")}
                       compact
                       onPress={() => authStore.cancelSignIn()}
                     />

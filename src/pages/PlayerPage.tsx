@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on View, MediaSession, signal, computed, effect, cleanup from nsh; depends on currentWindow from nsh/desktop; depends on DriveItem, isVideoFile from ../models/drive; depends on isPlaybackFinished, PLAYBACK_MIN_SAVE_SECONDS from ../models/playback; depends on AudioChoice, MpvTrack, SubtitleChoiceGroups from ../models/subtitle; depends on graphService from ../services/graphService; depends on matchExternalSubtitles, buildSubtitleChoices, buildAudioChoices, SUBTITLE_AUTO_ID, audioChoiceId from ../services/subtitleService; depends on driveStore, playbackStore, subtitleStyleStore from ../stores/; depends on SGlyphName from ../theme/glyphs; depends on PLAYER_SURFACE from ../theme/smartisan; depends on DesktopTitleBar, SubtitleStyleDialog, toastStore from ../components/; depends on MpvVideoView, createMpvCommands, PlayerOverlays, PLAYBACK_RATES, bindPlayerShortcutsAndMediaSession, createPlayerSubtitleController from ../player/
+ * [INPUT]: depends on View, MediaSession, signal, computed, effect, cleanup from nsh; depends on currentWindow from nsh/desktop; depends on localizeAppError, t from ../i18n; depends on DriveItem, isVideoFile from ../models/drive; depends on isPlaybackFinished, PLAYBACK_MIN_SAVE_SECONDS from ../models/playback; depends on AudioChoice, MpvTrack, SubtitleChoiceGroups from ../models/subtitle; depends on graphService from ../services/graphService; depends on matchExternalSubtitles, buildSubtitleChoices, buildAudioChoices, SUBTITLE_AUTO_ID, audioChoiceId from ../services/subtitleService; depends on driveStore, playbackStore, subtitleStyleStore from ../stores/; depends on SGlyphName from ../theme/glyphs; depends on PLAYER_SURFACE from ../theme/smartisan; depends on DesktopTitleBar, SubtitleStyleDialog, toastStore from ../components/; depends on MpvVideoView, createMpvCommands, PlayerOverlays, PLAYBACK_RATES, bindPlayerShortcutsAndMediaSession, createPlayerSubtitleController from ../player/
  * [OUTPUT]: exports PlayerPage complete desktop video playback screen and state machine
  * [POS]: active playback screen in src/pages/, mounted by App.tsx when a video is launched from DesktopShell
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -8,6 +8,7 @@
 import { MediaSession, View, cleanup, computed, effect, signal } from "nsh";
 import type { NativeComponentRef, PressEvent, WheelEvent } from "nsh";
 import { currentWindow, type WindowRef } from "nsh/desktop";
+import { localizeAppError, t } from "../i18n";
 import { isVideoFile, type DriveItem } from "../models/drive";
 import { PLAYBACK_MIN_SAVE_SECONDS, isPlaybackFinished } from "../models/playback";
 import type { AudioChoice, MpvTrack, SubtitleChoiceGroups } from "../models/subtitle";
@@ -93,6 +94,7 @@ export function PlayerPage(props: PlayerPageProps) {
   const hud = signal<HudFeedback | null>(null);
 
   let openSeq = 0;
+  let mediaLoaded = false;
   let urlRetryCount = 0;
   let lastPopoverClosedAt = 0;
   let hideTimer: number | undefined;
@@ -135,7 +137,9 @@ export function PlayerPage(props: PlayerPageProps) {
     }
     if (resolution()) parts.push(resolution());
     if (matchedExternalSubs().length > 0) {
-      parts.push(`${matchedExternalSubs().length} external sub`);
+      parts.push(
+        t("player.externalSubCount", { count: matchedExternalSubs().length }),
+      );
     }
     return parts.join(" · ");
   });
@@ -233,7 +237,7 @@ export function PlayerPage(props: PlayerPageProps) {
   function applyAudioChoice(choice: AudioChoice) {
     selectedAudioId.set(choice.id);
     commands.setAudioTrack(choice.targetId);
-    showHud("headphones", `Audio: ${choice.label}`);
+    showHud("headphones", t("player.hudAudio", { label: choice.label }));
   }
 
   // Sync live subtitle style changes into mpv immediately
@@ -258,7 +262,9 @@ export function PlayerPage(props: PlayerPageProps) {
       if (siblingVideos.length > 0) {
         playlist.set(siblingVideos);
       }
-      void subtitleController.reconcileInitialSubtitle(vid);
+      if (mediaLoaded) {
+        void subtitleController.reconcileInitialSubtitle(vid);
+      }
     } catch {
       // Non-fatal: continue playing single video without sibling list
     }
@@ -270,6 +276,7 @@ export function PlayerPage(props: PlayerPageProps) {
     explicitResumeSeconds?: number,
   ) {
     const seq = ++openSeq;
+    mediaLoaded = false;
     currentVideo.set(vid);
     loadingStream.set(true);
     buffering.set(true);
@@ -291,7 +298,7 @@ export function PlayerPage(props: PlayerPageProps) {
     try {
       MediaSession.metadata = {
         title: vid.name,
-        artist: "OneDrive Video Player",
+        artist: t("app.name"),
       };
     } catch {
       // Ignore if MediaSession capability is unavailable
@@ -335,7 +342,7 @@ export function PlayerPage(props: PlayerPageProps) {
       if (seq !== openSeq) return;
       loadingStream.set(false);
       buffering.set(false);
-      error.set(err instanceof Error ? err.message : String(err));
+      error.set(localizeAppError(err));
     }
   }
 
@@ -352,9 +359,9 @@ export function PlayerPage(props: PlayerPageProps) {
     playing.set(!nextPaused);
     if (nextPaused) {
       persistCurrentProgress();
-      showHud("pause", "Paused");
+      showHud("pause", t("player.hudPaused"));
     } else {
-      showHud("play", "Playing");
+      showHud("play", t("player.hudPlaying"));
     }
     keepControlsAwake();
   }
@@ -395,7 +402,10 @@ export function PlayerPage(props: PlayerPageProps) {
     }
     commands.setVolume(clamped);
     if (showFeedback) {
-      showHud(clamped <= 0 ? "mute" : "volume", `Volume ${clamped}%`);
+      showHud(
+        clamped <= 0 ? "mute" : "volume",
+        t("player.hudVolume", { percent: clamped }),
+      );
     }
     keepControlsAwake();
   }
@@ -408,7 +418,10 @@ export function PlayerPage(props: PlayerPageProps) {
       volume.set(50);
       commands.setVolume(50);
     }
-    showHud(next ? "mute" : "volume", next ? "Muted" : `Volume ${volume()}%`);
+    showHud(
+      next ? "mute" : "volume",
+      next ? t("player.hudMuted") : t("player.hudVolume", { percent: volume() }),
+    );
     keepControlsAwake();
   }
 
@@ -605,6 +618,7 @@ export function PlayerPage(props: PlayerPageProps) {
             }
           }}
           onLoad={(ev) => {
+            mediaLoaded = true;
             duration.set(ev.duration > 0 ? ev.duration : 0);
             if (ev.width > 0 && ev.height > 0) {
               resolution.set(`${ev.width}×${ev.height}`);
@@ -634,14 +648,16 @@ export function PlayerPage(props: PlayerPageProps) {
             if (activeAudio) {
               selectedAudioId.set(audioChoiceId(activeAudio.id));
             }
-            void subtitleController.reconcileInitialSubtitle(currentVideo());
+            if (mediaLoaded) {
+              void subtitleController.reconcileInitialSubtitle(currentVideo());
+            }
           }}
           onEnd={(ev) => {
             const vid = currentVideo();
             if (ev.reason === "eof") {
               void playbackStore.clearProgress(vid.id);
               if (hasNext()) {
-                toastStore.show("Playing next video…");
+                toastStore.show(t("player.toastPlayingNext"));
                 playNext();
               } else {
                 playing.set(false);
@@ -654,14 +670,14 @@ export function PlayerPage(props: PlayerPageProps) {
             // Auto-refresh expired pre-authenticated OneDrive download URL once
             if (urlRetryCount < 1) {
               urlRetryCount += 1;
-              showHud("refresh", "Refreshing stream link…");
+              showHud("refresh", t("player.hudRefreshingStream"));
               const resumePos = position() > 0 ? position() : undefined;
               void openVideo(vid, false, resumePos);
               return;
             }
             buffering.set(false);
             playing.set(false);
-            error.set(ev.message || "libmpv failed to decode or stream this video.");
+            error.set(ev.message || t("player.mpvDecodeFailed"));
           }}
         />
 

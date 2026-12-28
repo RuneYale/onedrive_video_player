@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on colorScheme and computed from nsh
- * [OUTPUT]: exports SmartisanPalette, LIGHT_PALETTE, DARK_PALETTE, palette reactive accessor, PLAYER_SURFACE, and layout scales (SRadii, SSpace, SHair)
- * [POS]: central Smartisan OS visual token source in src/theme/, read reactively by all UI components and pages
+ * [OUTPUT]: exports SmartisanPalette, LIGHT_PALETTE, DARK_PALETTE, palette reactive accessor, PLAYER_SURFACE, MEDIA_OVERLAY, and layout scales (SRadii, SSpace, SType, SSize, SHair)
+ * [POS]: central Smartisan OS visual token source in src/theme/, read reactively by all UI components and pages. Every spacing, type size, and color in the UI is chosen from this file; no ad-hoc values.
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
@@ -23,20 +23,58 @@ export const SRadii = {
   pill: 999,
 } as const;
 
+/**
+ * Smartisan framework 6dp spacing grid (6 / 12 / 18 / 24 / 30 / 36 / 48).
+ * `xxs` (3) is the half step for icon-to-label gaps inside one control.
+ */
 export const SSpace = {
-  xxs: 4,
+  xxs: 3,
   xs: 6,
-  sm: 10,
-  md: 12,
-  lg: 16,
-  xl: 20,
-  xxl: 24,
-  section: 28,
+  sm: 12,
+  md: 18,
+  lg: 24,
+  xl: 30,
+  xxl: 36,
+  section: 48,
+} as const;
+
+/**
+ * Desktop type scale. Integer px only; fractional sizes are forbidden.
+ * Derived from the Kit scale (18 / 16 / 14 / 12) with one dense step (13) and one micro step (11) for desktop density.
+ */
+export const SType = {
+  micro: 11,
+  caption: 12,
+  body: 13,
+  label: 14,
+  title: 16,
+  display: 18,
+} as const;
+
+/** Fixed desktop component sizes shared across pages. */
+export const SSize = {
+  toolbar: 48,
+  control: 30,
+  navItem: 36,
+  sidebarExpanded: 228,
+  sidebarCollapsed: 68,
 } as const;
 
 export const SHair = {
   thin: 0.8,
   base: 1,
+} as const;
+
+/**
+ * Overlay colors drawn on top of video thumbnails.
+ * They sit on the near-black PLAYER_SURFACE in both color schemes, so they do not follow `palette()`.
+ */
+export const MEDIA_OVERLAY = {
+  badge: "rgba(11, 11, 15, 0.78)",
+  badgeBorder: "rgba(255, 255, 255, 0.16)",
+  rail: "rgba(255, 255, 255, 0.22)",
+  glyph: "rgba(255, 255, 255, 0.24)",
+  text: "#FFFFFF",
 } as const;
 
 // ============================================================================
@@ -53,6 +91,7 @@ export interface SmartisanPalette {
   readonly card: string;
   readonly cardHover: string;
   readonly cardPressed: string;
+  readonly cardHoverBorder: string;
   readonly appBar: string;
   readonly appBarBorder: string;
   readonly dialogHeader: string;
@@ -84,6 +123,7 @@ export interface SmartisanPalette {
   readonly accentBottom: string;
   readonly accentPressed: string;
   readonly accentBorder: string;
+  readonly accentBorderPressed: string;
   readonly accentText: string;
   readonly accentTint: string;
   readonly accentTintStrong: string;
@@ -102,6 +142,9 @@ export interface SmartisanPalette {
   readonly tabFrameBorder: string;
   readonly tabSelectedBg: string;
   readonly tabSelectedBorder: string;
+  readonly tabSelectedText: string;
+  readonly tabSelectedShadow: string;
+  readonly tabSeparator: string;
   readonly tabText: string;
 
   // Warm-Beige Smartisan Toast
@@ -114,10 +157,13 @@ export interface SmartisanPalette {
   readonly red: string;
   readonly redTint: string;
   readonly green: string;
+  readonly greenTint: string;
   readonly amber: string;
+  readonly amberTint: string;
 
   // Shadows & Gradients (CSS strings for NSH ViewStyle)
   readonly cardShadow: string;
+  readonly cardShadowHover: string;
   readonly buttonShadow: string;
   readonly dialogShadow: string;
   readonly primaryGradient: string;
@@ -139,6 +185,7 @@ export const LIGHT_PALETTE: SmartisanPalette = {
   card: "#FFFFFF",
   cardHover: "#FAFAFA",
   cardPressed: "#F3F4F6",
+  cardHoverBorder: "#D2D2D2",
   appBar: "#FFFFFF",
   appBarBorder: "#DCDCDC",
   dialogHeader: "#F8F8F8",
@@ -149,7 +196,7 @@ export const LIGHT_PALETTE: SmartisanPalette = {
   border: "#E2E2E2",
   borderStrong: "#D2D2D2",
   borderButton: "#DCDCDC",
-  divider: "#EFEFEF",
+  divider: "#F2F2F2",
 
   title: "#333333",
   titleOther: "#636363",
@@ -166,6 +213,7 @@ export const LIGHT_PALETTE: SmartisanPalette = {
   accentBottom: "#4D7AE4",
   accentPressed: "#4772E6",
   accentBorder: "#3F68E2",
+  accentBorderPressed: "#2F54D7",
   accentText: "#4A73D4",
   accentTint: "rgba(91, 135, 235, 0.10)",
   accentTintStrong: "rgba(91, 135, 235, 0.16)",
@@ -177,12 +225,15 @@ export const LIGHT_PALETTE: SmartisanPalette = {
   knobPressedTop: "#EAEAEA",
   knobPressedBottom: "#F2F2F2",
 
-  tabFrameTop: "#F2F2F2",
-  tabFrameBottom: "#EAEAEA",
-  tabFrameBorder: "#D8D8D8",
-  tabSelectedBg: "#FFFFFF",
-  tabSelectedBorder: "#D2D2D2",
-  tabText: "#6E6E6E",
+  tabFrameTop: "#FFFFFF",
+  tabFrameBottom: "#FAFAFA",
+  tabFrameBorder: "#E2E2E2",
+  tabSelectedBg: "#B2B2B2",
+  tabSelectedBorder: "#A7A7A7",
+  tabSelectedText: "#FFFFFF",
+  tabSelectedShadow: "inset 0 4px 10px rgba(0, 0, 0, 0.06)",
+  tabSeparator: "#F2F2F2",
+  tabText: "#636363",
 
   toastTop: "#FCF6E6",
   toastBottom: "#FCF3DC",
@@ -192,13 +243,16 @@ export const LIGHT_PALETTE: SmartisanPalette = {
   red: "#CD3F3A",
   redTint: "rgba(205, 63, 58, 0.10)",
   green: "#2E9E5B",
-  amber: "#D08A2D",
+  greenTint: "rgba(46, 158, 91, 0.14)",
+  amber: "#B8741C",
+  amberTint: "rgba(208, 138, 45, 0.14)",
 
-  cardShadow: "0 2px 6px rgba(0, 0, 0, 0.05)",
-  buttonShadow: "0 1px 2px rgba(0, 0, 0, 0.08)",
+  cardShadow: "0 10px 16px rgba(0, 0, 0, 0.04)",
+  cardShadowHover: "0 10px 20px rgba(0, 0, 0, 0.08)",
+  buttonShadow: "0 1px 2px rgba(0, 0, 0, 0.06)",
   dialogShadow: "0 16px 40px rgba(0, 0, 0, 0.18)",
-  primaryGradient: "linear-gradient(180deg, #6590EE 0%, #527EE8 100%)",
-  primaryPressedGradient: "linear-gradient(180deg, #4B76E3 0%, #446EDB 100%)",
+  primaryGradient: "linear-gradient(180deg, #5B87EB 0%, #5883EB 100%)",
+  primaryPressedGradient: "linear-gradient(180deg, #4772E6 0%, #4772E6 100%)",
   secondaryGradient: "linear-gradient(180deg, #FFFFFF 0%, #F5F5F5 100%)",
   toastGradient: "linear-gradient(180deg, #FCF6E6 0%, #FCF3DC 100%)",
 };
@@ -212,6 +266,7 @@ export const DARK_PALETTE: SmartisanPalette = {
   card: "#222222",
   cardHover: "#272727",
   cardPressed: "#2D2D2D",
+  cardHoverBorder: "#4A4A4A",
   appBar: "#1E1E1E",
   appBarBorder: "#2E2E2E",
   dialogHeader: "#262626",
@@ -239,6 +294,7 @@ export const DARK_PALETTE: SmartisanPalette = {
   accentBottom: "#5983E6",
   accentPressed: "#4F78DE",
   accentBorder: "#3F68E2",
+  accentBorderPressed: "#2F54D7",
   accentText: "#82A5F4",
   accentTint: "rgba(106, 147, 240, 0.14)",
   accentTintStrong: "rgba(106, 147, 240, 0.22)",
@@ -250,11 +306,14 @@ export const DARK_PALETTE: SmartisanPalette = {
   knobPressedTop: "#232323",
   knobPressedBottom: "#282828",
 
-  tabFrameTop: "#1A1A1A",
-  tabFrameBottom: "#171717",
-  tabFrameBorder: "#323232",
-  tabSelectedBg: "#2E2E2E",
-  tabSelectedBorder: "#404040",
+  tabFrameTop: "#262626",
+  tabFrameBottom: "#222222",
+  tabFrameBorder: "#333333",
+  tabSelectedBg: "#4A4A4A",
+  tabSelectedBorder: "#555555",
+  tabSelectedText: "#FFFFFF",
+  tabSelectedShadow: "inset 0 4px 10px rgba(0, 0, 0, 0.24)",
+  tabSeparator: "#2C2C2C",
   tabText: "#9A9A9A",
 
   toastTop: "#3A3326",
@@ -265,9 +324,12 @@ export const DARK_PALETTE: SmartisanPalette = {
   red: "#E5645A",
   redTint: "rgba(229, 100, 90, 0.16)",
   green: "#45B973",
+  greenTint: "rgba(69, 185, 115, 0.16)",
   amber: "#E3A44B",
+  amberTint: "rgba(227, 164, 75, 0.16)",
 
   cardShadow: "0 2px 8px rgba(0, 0, 0, 0.24)",
+  cardShadowHover: "0 6px 16px rgba(0, 0, 0, 0.36)",
   buttonShadow: "0 1px 2px rgba(0, 0, 0, 0.30)",
   dialogShadow: "0 18px 44px rgba(0, 0, 0, 0.48)",
   primaryGradient: "linear-gradient(180deg, #749BF2 0%, #5F88EA 100%)",

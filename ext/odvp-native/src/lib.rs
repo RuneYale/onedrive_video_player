@@ -1,5 +1,5 @@
 /*!
- * [INPUT]: depends on nsh_core, nsh_platform_windows (Windows), and internal submodules secret_store, dll_loader, mpv_ffi, egl_ffi, angle_dcomp, subtitle_style, mpv_events, mpv_worker, mpv_component
+ * [INPUT]: depends on nsh_core, nsh_platform_windows (Windows), and internal submodules secret_store, dll_loader, mpv_ffi, egl_ffi, angle_dcomp, subtitle_style, stream_proxy, mpv_events, mpv_worker, mpv_component
  * [OUTPUT]: exports #[native_module("odvp-native")] (SecretStore, MpvRuntime) and #[native_components(windows)] ("com.odvp.mpv_video")
  * [POS]: root entry of ext/odvp-native Rust extension bridging Windows DPAPI and DirectComposition + ANGLE + libmpv zero-copy video rendering to TSX
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -17,6 +17,7 @@ mod mpv_ffi;
 #[cfg(target_os = "windows")]
 mod mpv_worker;
 mod secret_store;
+mod stream_proxy;
 mod subtitle_style;
 
 use nsh_core::prelude::*;

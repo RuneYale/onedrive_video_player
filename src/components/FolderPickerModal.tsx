@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on View, Text, Scroll, signal, effect from nsh; depends on Dialog from nsh/base; depends on DriveItem from ../models/drive; depends on driveStore from ../stores/driveStore; depends on palette, SRadii, SHair from ../theme/smartisan; depends on SGlyph and SControls
+ * [INPUT]: depends on View, Text, Scroll, signal, effect from nsh; depends on Dialog from nsh/base; depends on localizeAppError, t from ../i18n; depends on DriveItem from ../models/drive; depends on driveStore from ../stores/driveStore; depends on palette, SRadii, SHair from ../theme/smartisan; depends on SGlyph and SControls
  * [OUTPUT]: exports FolderPickerModal OneDrive root folder selection dialog
  * [POS]: library folder picker modal in src/components/, opened by DesktopShell, BrowserPage, and SettingsPage
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -7,6 +7,7 @@
 
 import { Scroll, Text, View, effect, signal } from "nsh";
 import { Dialog } from "nsh/base";
+import { localizeAppError, t } from "../i18n";
 import type { DriveItem } from "../models/drive";
 import { driveStore } from "../stores/driveStore";
 import { SHair, SRadii, palette } from "../theme/smartisan";
@@ -29,7 +30,10 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
   const path = signal<Crumb[]>([{ id: "root", name: "OneDrive" }]);
   const folders = signal<DriveItem[]>([]);
   const loading = signal(false);
-  const error = signal<string | null>(null);
+  const error = signal<unknown>(null);
+
+  const crumbLabel = (c: Crumb) =>
+    c.id === "root" ? t("common.oneDrive") : c.name;
 
   let loadSeq = 0;
 
@@ -46,7 +50,7 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
       folders.set(onlyFolders);
     } catch (err) {
       if (seq !== loadSeq) return;
-      error.set(err instanceof Error ? err.message : String(err));
+      error.set(err);
       folders.set([]);
     } finally {
       if (seq === loadSeq) loading.set(false);
@@ -102,7 +106,7 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
       animation="fade"
       closeOnEscape
       closeOnBackdropPress
-      accessibilityLabel="Select video library folder"
+      accessibilityLabel={t("folderPicker.accessibilityLabel")}
       onOpenChange={(e) => {
         if (!e.open) props.onClose();
       }}
@@ -165,7 +169,7 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
                   userSelect: "none",
                 }}
               >
-                Choose video library folder
+                {t("folderPicker.title")}
               </Text>
               <Text
                 style={{
@@ -174,11 +178,15 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
                   userSelect: "none",
                 }}
               >
-                Navigate into a folder or select the current location
+                {t("folderPicker.subtitle")}
               </Text>
             </View>
           </View>
-          <SIconButton icon="close" label="Close" onPress={props.onClose} />
+          <SIconButton
+            icon="close"
+            label={t("common.close")}
+            onPress={props.onClose}
+          />
         </View>
 
         {/* Breadcrumb Toolbar */}
@@ -196,7 +204,7 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
         >
           <SIconButton
             icon="arrowLeft"
-            label="Go up"
+            label={t("folderPicker.goUp")}
             size={28}
             disabled={path().length <= 1}
             onPress={goUp}
@@ -240,7 +248,7 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
                           userSelect: "none",
                         }}
                       >
-                        {crumb().name}
+                        {crumbLabel(crumb())}
                       </Text>
                     </View>
                   </View>
@@ -250,7 +258,7 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
           </Scroll>
           <SIconButton
             icon="refresh"
-            label="Refresh folder"
+            label={t("browser.refreshFolder")}
             size={28}
             spin={loading()}
             onPress={() => void loadFolder(currentCrumb().id)}
@@ -271,8 +279,10 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
                       <SStateView
                         kind="empty"
                         icon="folder"
-                        title="No subfolders here"
-                        message={`You can select "${currentCrumb().name}" as your video library root.`}
+                        title={t("folderPicker.emptyNoSubfoldersTitle")}
+                        message={t("folderPicker.emptyNoSubfoldersMessage", {
+                          name: crumbLabel(currentCrumb()),
+                        })}
                       />
                     }
                   >
@@ -333,12 +343,12 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
                                       userSelect: "none",
                                     }}
                                   >
-                                    Current library root
+                                    {t("folderPicker.currentLibraryRoot")}
                                   </Text>
                                 </If>
                               </View>
                               <SSecondaryButton
-                                label="Select"
+                                label={t("common.select")}
                                 compact
                                 onPress={() => {
                                   props.onSelect(item().id, item().name);
@@ -357,16 +367,16 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
                 {(err) => (
                   <SStateView
                     kind="error"
-                    title="Could not load folders"
-                    message={err()}
-                    actionLabel="Retry"
+                    title={t("folderPicker.errorLoadTitle")}
+                    message={localizeAppError(err())}
+                    actionLabel={t("common.retry")}
                     onAction={() => void loadFolder(currentCrumb().id)}
                   />
                 )}
               </If>
             }
           >
-            <SStateView kind="loading" title="Loading OneDrive folders…" />
+            <SStateView kind="loading" title={t("folderPicker.loadingFolders")} />
           </If>
         </View>
 
@@ -394,12 +404,16 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
               userSelect: "none",
             }}
           >
-            Location: {currentCrumb().name}
+            {t("folderPicker.location", { name: crumbLabel(currentCrumb()) })}
           </Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <SSecondaryButton label="Cancel" compact onPress={props.onClose} />
+            <SSecondaryButton
+              label={t("common.cancel")}
+              compact
+              onPress={props.onClose}
+            />
             <SPrimaryButton
-              label="Use this folder"
+              label={t("folderPicker.useThisFolder")}
               icon="check"
               compact
               onPress={confirmCurrent}

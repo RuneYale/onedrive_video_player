@@ -1,11 +1,12 @@
 /**
- * [INPUT]: depends on View, Text, Scroll from nsh; depends on DriveItem from ../models/drive; depends on playbackStore from ../stores/playbackStore; depends on palette, SRadii, SHair from ../theme/smartisan; depends on SGlyph, SIconButton from ../components/
+ * [INPUT]: depends on View, Text, Scroll from nsh; depends on t from ../i18n; depends on DriveItem from ../models/drive; depends on playbackStore from ../stores/playbackStore; depends on palette, SRadii, SHair from ../theme/smartisan; depends on SGlyph, SIconButton from ../components/
  * [OUTPUT]: exports PlayerPlaylistDrawer and PLAYLIST_DRAWER_WIDTH constant (300px)
  * [POS]: right-docked 300px playlist side drawer in src/player/, composed into PlayerOverlays without backdropFilter
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
 import { Scroll, Text, View } from "nsh";
+import { t } from "../i18n";
 import type { DriveItem } from "../models/drive";
 import { playbackStore } from "../stores/playbackStore";
 import { SHair, SRadii, palette } from "../theme/smartisan";
@@ -58,7 +59,7 @@ export function PlayerPlaylistDrawer(props: PlayerPlaylistDrawerProps) {
               userSelect: "none",
             }}
           >
-            Playlist
+            {t("player.playlist")}
           </Text>
           <View
             style={{
@@ -83,7 +84,7 @@ export function PlayerPlaylistDrawer(props: PlayerPlaylistDrawerProps) {
         </View>
         <SIconButton
           icon="close"
-          label="Close playlist"
+          label={t("player.closePlaylist")}
           dark
           size={26}
           onPress={props.onClose}

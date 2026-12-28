@@ -1,6 +1,6 @@
 /**
- * [INPUT]: depends on View, Text, Scroll, signal, computed, windowSize from nsh; depends on AlertDialog from nsh/base; depends on AppInfo from ../config/app; depends on probeMpvRuntime from ../services/nativeBridge; depends on authStore, folderStore, desktopUiStore from ../stores/; depends on palette, SRadii, SHair from ../theme/smartisan; depends on SGlyph, SControls, SubtitleStyleStudio from ../components/
- * [OUTPUT]: exports SettingsPage two-column desktop settings workspace with account, library root, keyboard shortcuts, mpv diagnostics, and embedded SubtitleStyleStudio
+ * [INPUT]: depends on View, Text, Scroll, signal, computed, windowSize from nsh; depends on AlertDialog from nsh/base; depends on AppInfo from ../config/app; depends on LocaleCode, TranslationKey, t from ../i18n; depends on probeMpvRuntime from ../services/nativeBridge; depends on authStore, folderStore, desktopUiStore, localeStore from ../stores/; depends on palette, SRadii, SHair from ../theme/smartisan; depends on SGlyph, SControls, SubtitleStyleStudio from ../components/
+ * [OUTPUT]: exports SettingsPage two-column desktop settings workspace with account, library root, language switcher, keyboard shortcuts, mpv diagnostics, and embedded SubtitleStyleStudio
  * [POS]: settings tab in src/pages/, mounted inside DesktopShell
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
@@ -8,33 +8,41 @@
 import { Scroll, Text, View, computed, signal, windowSize } from "nsh";
 import { AlertDialog } from "nsh/base";
 import { AppInfo } from "../config/app";
+import { type LocaleCode, type TranslationKey, t } from "../i18n";
 import { probeMpvRuntime } from "../services/nativeBridge";
 import { authStore } from "../stores/authStore";
 import { desktopUiStore } from "../stores/desktopUiStore";
 import { folderStore } from "../stores/folderStore";
+import { localeStore } from "../stores/localeStore";
 import { SHair, SRadii, palette } from "../theme/smartisan";
 import {
   SCardSection,
   SIconButton,
   SListRow,
   SSecondaryButton,
+  SSegmentedControl,
   toastStore,
 } from "../components/SControls";
 import { SGlyph } from "../components/SGlyph";
 import { SubtitleStyleStudio } from "../components/SubtitleStyleStudio";
 
-const SHORTCUTS: readonly { keys: string; action: string }[] = [
-  { keys: "Space / K", action: "Play or pause" },
-  { keys: "← / →", action: "Seek backward / forward 5s" },
-  { keys: "J / L", action: "Seek backward / forward 10s" },
-  { keys: "↑ / ↓", action: "Volume up / down 5%" },
-  { keys: "M", action: "Toggle mute" },
-  { keys: "F / Dbl-Click", action: "Toggle fullscreen" },
-  { keys: "C", action: "Cycle subtitle tracks" },
-  { keys: "[ / ]", action: "Decrease / increase playback speed" },
-  { keys: "Ctrl + 1 / 2 / 3", action: "Switch Browse / Recent / Settings" },
-  { keys: "Ctrl + F", action: "Focus search filter" },
-  { keys: "Esc", action: "Close overlay, exit fullscreen or player" },
+const LOCALE_OPTIONS: readonly { value: LocaleCode; label: string }[] = [
+  { value: "zh-CN", label: "中文" },
+  { value: "en", label: "English" },
+];
+
+const SHORTCUTS: readonly { keys: string; actionKey: TranslationKey }[] = [
+  { keys: "Space / K", actionKey: "settings.shortcutPlayPause" },
+  { keys: "← / →", actionKey: "settings.shortcutSeek5" },
+  { keys: "J / L", actionKey: "settings.shortcutSeek10" },
+  { keys: "↑ / ↓", actionKey: "settings.shortcutVolume" },
+  { keys: "M", actionKey: "settings.shortcutMute" },
+  { keys: "F / Dbl-Click", actionKey: "settings.shortcutFullscreen" },
+  { keys: "C", actionKey: "settings.shortcutCycleSub" },
+  { keys: "[ / ]", actionKey: "settings.shortcutRate" },
+  { keys: "Ctrl + 1 / 2 / 3", actionKey: "settings.shortcutTabs" },
+  { keys: "Ctrl + F", actionKey: "settings.shortcutSearch" },
+  { keys: "Esc", actionKey: "settings.shortcutEscape" },
 ];
 
 export interface SettingsPageProps {
@@ -70,17 +78,16 @@ export function SettingsPage(props: SettingsPageProps) {
 
   async function confirmSignOut() {
     const res = await AlertDialog.show({
-      title: "Sign out of OneDrive?",
-      description:
-        "Your cached OAuth tokens will be cleared from Windows Credential protection. Local playback preferences stay intact.",
+      title: t("settings.signOutConfirmTitle"),
+      description: t("settings.signOutConfirmDesc"),
       actions: [
-        { id: "cancel", label: "Cancel", role: "cancel" },
-        { id: "signout", label: "Sign out", role: "destructive" },
+        { id: "cancel", label: t("common.cancel"), role: "cancel" },
+        { id: "signout", label: t("settings.signOut"), role: "destructive" },
       ],
     });
     if (res.action === "signout") {
       await authStore.signOut();
-      toastStore.show("Signed out");
+      toastStore.show(t("settings.toastSignedOut"));
     }
   }
 
@@ -88,7 +95,7 @@ export function SettingsPage(props: SettingsPageProps) {
     return (
       <View style={{ gap: 20 }}>
         {/* Account Section */}
-        <SCardSection title="Account">
+        <SCardSection title={t("settings.accountSection")}>
           <View
             style={{
               flexDirection: "row",
@@ -132,7 +139,8 @@ export function SettingsPage(props: SettingsPageProps) {
                   textOverflow: "ellipsis",
                 }}
               >
-                {authStore.profile()?.displayName ?? "Microsoft Account"}
+                {authStore.profile()?.displayName ??
+                  t("settings.microsoftAccount")}
               </Text>
               <Text
                 style={{
@@ -142,33 +150,37 @@ export function SettingsPage(props: SettingsPageProps) {
                   textOverflow: "ellipsis",
                 }}
               >
-                {authStore.profile()?.email ?? "Signed in to OneDrive"}
+                {authStore.profile()?.email ?? t("settings.signedInToOneDrive")}
               </Text>
             </View>
           </View>
           <SListRow
             icon="signOut"
-            title="Sign out"
-            subtitle="Disconnect this Microsoft account"
+            title={t("settings.signOut")}
+            subtitle={t("settings.signOutSubtitle")}
             danger
             onPress={() => void confirmSignOut()}
           />
         </SCardSection>
 
         {/* Video Library Root Section */}
-        <SCardSection title="Video library">
+        <SCardSection title={t("settings.librarySection")}>
           <SListRow
             icon="folder"
-            title={folderStore.selectedFolder()?.name ?? "No folder selected"}
+            title={(() => {
+              const root = folderStore.selectedFolder();
+              if (!root) return t("settings.noFolderSelected");
+              return root.id === "root" ? t("common.oneDrive") : root.name;
+            })()}
             subtitle={
               folderStore.selectedFolder()
-                ? "Current OneDrive library root folder"
-                : "Select a folder to start browsing"
+                ? t("settings.currentLibraryRoot")
+                : t("settings.selectFolderToStart")
             }
             divider
             trailing={
               <SSecondaryButton
-                label="Change"
+                label={t("common.change")}
                 compact
                 onPress={props.onOpenFolderPicker}
               />
@@ -176,17 +188,34 @@ export function SettingsPage(props: SettingsPageProps) {
           />
           <SListRow
             icon="cloud"
-            title="Use whole OneDrive"
-            subtitle="Browse from the top-level OneDrive root"
+            title={t("browser.useWholeOneDrive")}
+            subtitle={t("settings.useWholeOneDriveSubtitle")}
             onPress={() => {
               void folderStore.select({ id: "root", name: "OneDrive" });
-              toastStore.show("Library root set to OneDrive");
+              toastStore.show(t("settings.toastLibraryRootOneDrive"));
             }}
           />
         </SCardSection>
 
+        {/* Display Language Section */}
+        <SCardSection title={t("settings.languageSection")}>
+          <SListRow
+            icon="translate"
+            title={t("settings.languageTitle")}
+            subtitle={t("settings.languageSubtitle")}
+            trailing={
+              <SSegmentedControl
+                compact
+                options={LOCALE_OPTIONS}
+                value={localeStore.locale()}
+                onChange={(code) => void localeStore.setLocale(code)}
+              />
+            }
+          />
+        </SCardSection>
+
         {/* Keyboard Shortcuts Cheat Sheet */}
-        <SCardSection title="Keyboard shortcuts">
+        <SCardSection title={t("settings.shortcutsSection")}>
           <View style={{ paddingVertical: 6 }}>
             <Each of={SHORTCUTS} key={(s) => s.keys}>
               {(item, idx) => (
@@ -211,7 +240,7 @@ export function SettingsPage(props: SettingsPageProps) {
                       userSelect: "none",
                     }}
                   >
-                    {item().action}
+                    {t(item().actionKey)}
                   </Text>
                   <View
                     style={{
@@ -243,11 +272,11 @@ export function SettingsPage(props: SettingsPageProps) {
 
         {/* About & Native libmpv Diagnostics */}
         <SCardSection
-          title="About & Diagnostics"
+          title={t("settings.aboutSection")}
           trailing={
             <SIconButton
               icon="refresh"
-              label="Re-probe mpv runtime"
+              label={t("settings.reprobeMpv")}
               size={24}
               iconSize={12}
               spin={probing()}
@@ -257,8 +286,11 @@ export function SettingsPage(props: SettingsPageProps) {
         >
           <SListRow
             icon="info"
-            title={AppInfo.name}
-            subtitle={`Version ${AppInfo.version} · ${AppInfo.engine}`}
+            title={t("app.name")}
+            subtitle={t("settings.versionEngine", {
+              version: AppInfo.version,
+              engine: AppInfo.engine,
+            })}
             divider
           />
           <View
@@ -283,7 +315,7 @@ export function SettingsPage(props: SettingsPageProps) {
                   userSelect: "none",
                 }}
               >
-                libmpv runtime probe
+                {t("settings.mpvProbeTitle")}
               </Text>
               <View
                 style={{
@@ -317,10 +349,10 @@ export function SettingsPage(props: SettingsPageProps) {
                   }}
                 >
                   {probing()
-                    ? "Checking…"
+                    ? t("settings.statusChecking")
                     : probeStatus()
-                      ? "Available"
-                      : "Unavailable"}
+                      ? t("settings.statusAvailable")
+                      : t("settings.statusUnavailable")}
                 </Text>
               </View>
             </View>
@@ -332,8 +364,7 @@ export function SettingsPage(props: SettingsPageProps) {
                 fontVariant: ["tabular-nums"],
               }}
             >
-              {probeStatus() ??
-                "Native libmpv bridge (odvp-native) is not active in this runtime."}
+              {probeStatus() ?? t("settings.mpvUnavailableFallback")}
             </Text>
           </View>
         </SCardSection>
@@ -366,7 +397,7 @@ export function SettingsPage(props: SettingsPageProps) {
               userSelect: "none",
             }}
           >
-            Settings
+            {t("settings.title")}
           </Text>
         </View>
       </View>
@@ -420,7 +451,7 @@ export function SettingsPage(props: SettingsPageProps) {
                   userSelect: "none",
                 }}
               >
-                Subtitle appearance studio
+                {t("settings.subtitleStudioHeader")}
               </Text>
             </View>
             <SubtitleStyleStudio embedded />

@@ -1,0 +1,244 @@
+/**
+ * [INPUT]: depends on View, Text, Image from nsh; depends on ContextMenuEvent and JSX types from nsh; depends on SGlyphName from ../theme/glyphs; depends on palette, MEDIA_OVERLAY, PLAYER_SURFACE, SHair, SRadii, SSpace, SType from ../theme/smartisan; depends on SGlyph
+ * [OUTPUT]: exports SMediaCard, SMediaStage, SMediaBadge, SProgressRail, and SMediaCaption
+ * [POS]: poster-card building blocks in src/components/. BrowserViews (library grid) and RecentPage (history grid) compose them, so both grids share one card shell, one 16:9 stage, one badge style, and one resume rail.
+ * [PROTOCOL]: Update this header on change, then check GEMINI.md
+ */
+
+import { Image, Text, View } from "nsh";
+import type { ContextMenuEvent, JSX } from "nsh";
+import type { SGlyphName } from "../theme/glyphs";
+import {
+  MEDIA_OVERLAY,
+  PLAYER_SURFACE,
+  SHair,
+  SRadii,
+  SSpace,
+  SType,
+  palette,
+} from "../theme/smartisan";
+import { SGlyph } from "./SGlyph";
+
+// ============================================================================
+// Card Shell
+// ----------------------------------------------------------------------------
+// Hover lifts the card with a deeper shadow and a darker hairline. It does
+// not paint the accent: a grid of blue outlines breaks "one accent per screen".
+// ============================================================================
+
+export interface SMediaCardProps {
+  label: string;
+  onPress: () => void;
+  onContextMenu?: (e: ContextMenuEvent) => void;
+  children?: JSX.Element;
+}
+
+export function SMediaCard(props: SMediaCardProps) {
+  return (
+    <View
+      role="button"
+      accessibilityLabel={props.label}
+      onPress={props.onPress}
+      onContextMenu={props.onContextMenu}
+      style={{
+        backgroundColor: palette().card,
+        borderRadius: SRadii.lg,
+        borderWidth: SHair.thin,
+        borderColor: palette().border,
+        boxShadow: palette().cardShadow,
+        overflow: "hidden",
+        cursor: "pointer",
+      }}
+      hoverStyle={{
+        borderColor: palette().cardHoverBorder,
+        boxShadow: palette().cardShadowHover,
+      }}
+      activeStyle={{ backgroundColor: palette().cardPressed }}
+    >
+      {props.children}
+    </View>
+  );
+}
+
+// ============================================================================
+// 16:9 Stage
+// ============================================================================
+
+export interface SMediaStageProps {
+  /** `video` draws a dark stage with the thumbnail; `folder` draws a pale stage with a folder glyph. */
+  kind: "video" | "folder";
+  thumbnailUrl?: string;
+  children?: JSX.Element;
+}
+
+export function SMediaStage(props: SMediaStageProps) {
+  return (
+    <View
+      style={{
+        width: "100%",
+        aspectRatio: "16 / 9",
+        backgroundColor: props.kind === "folder" ? palette().pageStripe : PLAYER_SURFACE,
+        alignItems: "center",
+        justifyContent: "center",
+        position: "relative",
+        overflow: "hidden",
+      }}
+    >
+      <If
+        when={props.kind === "folder"}
+        else={
+          <If
+            when={props.thumbnailUrl}
+            else={<SGlyph name="film" size={36} color={MEDIA_OVERLAY.glyph} />}
+          >
+            {(url) => (
+              <Image
+                src={url()}
+                style={{ width: "100%", height: "100%", objectFit: "cover" }}
+              />
+            )}
+          </If>
+        }
+      >
+        <SGlyph name="folder" size={42} color={palette().iconDisabled} />
+      </If>
+      {props.children}
+    </View>
+  );
+}
+
+// ============================================================================
+// Overlay Badge & Resume Rail
+// ============================================================================
+
+export interface SMediaBadgeProps {
+  text: string;
+  icon?: SGlyphName;
+  corner: "topRight" | "bottomRight";
+}
+
+export function SMediaBadge(props: SMediaBadgeProps) {
+  return (
+    <View
+      style={{
+        position: "absolute",
+        right: SSpace.xs,
+        ...(props.corner === "topRight" ? { top: SSpace.xs } : { bottom: SSpace.sm }),
+        flexDirection: "row",
+        alignItems: "center",
+        gap: SSpace.xxs,
+        paddingHorizontal: SSpace.xs,
+        paddingVertical: 2,
+        borderRadius: SRadii.xs,
+        backgroundColor: MEDIA_OVERLAY.badge,
+        borderWidth: SHair.thin,
+        borderColor: MEDIA_OVERLAY.badgeBorder,
+      }}
+    >
+      <If when={props.icon}>
+        {(ic) => <SGlyph name={ic()} size={11} color={MEDIA_OVERLAY.text} />}
+      </If>
+      <Text
+        style={{
+          fontSize: SType.micro,
+          fontWeight: "600",
+          color: MEDIA_OVERLAY.text,
+          fontVariant: ["tabular-nums"],
+          userSelect: "none",
+        }}
+      >
+        {props.text}
+      </Text>
+    </View>
+  );
+}
+
+export interface SProgressRailProps {
+  /** Watched fraction in [0, 1]. */
+  ratio: number;
+}
+
+export function SProgressRail(props: SProgressRailProps) {
+  return (
+    <View
+      style={{
+        position: "absolute",
+        left: 0,
+        right: 0,
+        bottom: 0,
+        height: 3,
+        backgroundColor: MEDIA_OVERLAY.rail,
+      }}
+    >
+      <View
+        style={{
+          height: 3,
+          width: `${Math.round(Math.max(0, Math.min(1, props.ratio)) * 100)}%`,
+          backgroundColor: palette().accent,
+        }}
+      />
+    </View>
+  );
+}
+
+// ============================================================================
+// Caption (Title + Meta Row)
+// ============================================================================
+
+export interface SMediaCaptionProps {
+  title: string;
+  meta: string;
+  trailing?: JSX.Element;
+}
+
+export function SMediaCaption(props: SMediaCaptionProps) {
+  return (
+    <View
+      style={{
+        paddingHorizontal: SSpace.sm,
+        paddingTop: SSpace.sm,
+        paddingBottom: SSpace.sm,
+        gap: SSpace.xs,
+      }}
+    >
+      <Text
+        style={{
+          fontSize: SType.body,
+          fontWeight: "500",
+          lineHeight: 18,
+          color: palette().title,
+          numberOfLines: 2,
+          textOverflow: "ellipsis",
+          userSelect: "none",
+        }}
+      >
+        {props.title}
+      </Text>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: SSpace.xs,
+          minHeight: 18,
+        }}
+      >
+        <Text
+          style={{
+            flex: 1,
+            minWidth: 0,
+            fontSize: SType.caption,
+            color: palette().subtitle,
+            fontVariant: ["tabular-nums"],
+            numberOfLines: 1,
+            textOverflow: "ellipsis",
+            userSelect: "none",
+          }}
+        >
+          {props.meta}
+        </Text>
+        {props.trailing}
+      </View>
+    </View>
+  );
+}

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on View, Text from nsh; depends on Slider from nsh/base; depends on DriveItem from ../models/drive; depends on AudioChoice, SubtitleChoice, SubtitleChoiceGroups from ../models/subtitle; depends on formatDuration from ../utils/format; depends on SGlyphName from ../theme/glyphs; depends on palette, SRadii, SHair from ../theme/smartisan; depends on SGlyph, SIconButton, SPrimaryButton, SSecondaryButton from ../components/; depends on PlayerSeekBar, PlayerPlaylistDrawer, PLAYLIST_DRAWER_WIDTH, PlayerSpeedPopover, PlayerTrackPopover, PLAYBACK_RATES from ./
+ * [INPUT]: depends on View, Text from nsh; depends on Slider from nsh/base; depends on t from ../i18n; depends on DriveItem from ../models/drive; depends on AudioChoice, SubtitleChoice, SubtitleChoiceGroups from ../models/subtitle; depends on formatDuration from ../utils/format; depends on SGlyphName from ../theme/glyphs; depends on palette, SRadii, SHair from ../theme/smartisan; depends on SGlyph, SIconButton, SPrimaryButton, SSecondaryButton from ../components/; depends on PlayerSeekBar, PlayerPlaylistDrawer, PLAYLIST_DRAWER_WIDTH, PlayerSpeedPopover, PlayerTrackPopover, PLAYBACK_RATES from ./
  * [OUTPUT]: exports PlayerOverlays, PLAYBACK_RATES, and HudFeedback type
  * [POS]: gradient-only (no backdropFilter) player chrome composing PlayerSeekBar, PlayerTrackPopovers, center HUD/error, and PlayerPlaylistDrawer
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -7,6 +7,7 @@
 
 import { Text, View } from "nsh";
 import { Slider } from "nsh/base";
+import { t } from "../i18n";
 import type { DriveItem } from "../models/drive";
 import type {
   AudioChoice,
@@ -138,7 +139,7 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
             <If when={props.fullscreen}>
               <SIconButton
                 icon="arrowLeft"
-                label="Back to library"
+                label={t("player.backToLibrary")}
                 dark
                 size={34}
                 iconSize={16}
@@ -183,7 +184,7 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <SIconButton
               icon="sliders"
-              label="Subtitle appearance"
+              label={t("player.subtitleAppearance")}
               dark
               size={32}
               iconSize={15}
@@ -192,7 +193,7 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
             <If when={props.playlist.length > 0}>
               <View
                 role="button"
-                accessibilityLabel="Toggle playlist"
+                accessibilityLabel={t("player.togglePlaylist")}
                 onPress={props.onTogglePlaylist}
                 style={{
                   flexDirection: "row",
@@ -271,7 +272,9 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
                 userSelect: "none",
               }}
             >
-              {props.loadingStream ? "Preparing stream…" : "Buffering…"}
+              {props.loadingStream
+                ? t("player.preparingStream")
+                : t("player.buffering")}
             </Text>
           </View>
         </View>
@@ -363,7 +366,7 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
                   textAlign: "center",
                 }}
               >
-                Playback failed
+                {t("player.playbackFailed")}
               </Text>
               <Text
                 style={{
@@ -377,12 +380,17 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
               </Text>
               <View style={{ flexDirection: "row", gap: 10, marginTop: 6 }}>
                 <SPrimaryButton
-                  label="Retry"
+                  label={t("common.retry")}
                   icon="refresh"
                   compact
                   onPress={props.onRetry}
                 />
-                <SSecondaryButton label="Back" compact dark onPress={props.onBack} />
+                <SSecondaryButton
+                  label={t("common.back")}
+                  compact
+                  dark
+                  onPress={props.onBack}
+                />
               </View>
             </View>
           </View>
@@ -428,7 +436,7 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <SIconButton
                 icon="skipPrevious"
-                label="Previous video"
+                label={t("player.previousVideo")}
                 dark
                 size={32}
                 iconSize={15}
@@ -437,7 +445,9 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
               />
               <View
                 role="button"
-                accessibilityLabel={props.playing ? "Pause" : "Play"}
+                accessibilityLabel={
+                  props.playing ? t("player.pause") : t("player.play")
+                }
                 onPress={props.onTogglePlay}
                 style={{
                   width: 36,
@@ -460,7 +470,7 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
               </View>
               <SIconButton
                 icon="skipNext"
-                label="Next video"
+                label={t("player.nextVideo")}
                 dark
                 size={32}
                 iconSize={15}
@@ -479,7 +489,7 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
               >
                 <SIconButton
                   icon={props.muted || props.volume <= 0 ? "mute" : "volume"}
-                  label={props.muted ? "Unmute" : "Mute"}
+                  label={props.muted ? t("player.unmute") : t("player.mute")}
                   dark
                   size={30}
                   iconSize={15}
@@ -490,7 +500,7 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
                   min={0}
                   max={100}
                   step={1}
-                  accessibilityLabel="Volume"
+                  accessibilityLabel={t("player.volume")}
                   onChange={(e) => {
                     const val = Array.isArray(e.value) ? e.value[0] : e.value;
                     props.onVolumeChange(Math.round(val));
@@ -555,7 +565,11 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
               />
               <SIconButton
                 icon={props.fullscreen ? "fullscreenExit" : "fullscreen"}
-                label={props.fullscreen ? "Exit fullscreen" : "Fullscreen"}
+                label={
+                  props.fullscreen
+                    ? t("player.exitFullscreen")
+                    : t("player.fullscreen")
+                }
                 dark
                 size={32}
                 iconSize={15}

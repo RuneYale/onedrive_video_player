@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on View, Text, Storage, signal, effect, cleanup, keymap from nsh; depends on currentWindow from nsh/desktop; depends on AppInfo from ../config/app; depends on DriveItem from ../models/drive; depends on RecentPlayItem from ../models/playback; depends on authStore, desktopUiStore, driveStore, folderStore from ../stores/; depends on SGlyphName from ../theme/glyphs; depends on palette, SRadii, SHair from ../theme/smartisan; depends on DesktopTitleBar, FolderPickerModal, SGlyph, SIconButton, toastStore from ../components/; depends on BrowserPage, RecentPage, SettingsPage
+ * [INPUT]: depends on View, Text, Storage, signal, effect, cleanup, keymap from nsh; depends on currentWindow from nsh/desktop; depends on t, TranslationKey from ../i18n; depends on DriveItem from ../models/drive; depends on RecentPlayItem from ../models/playback; depends on authStore, desktopUiStore, driveStore, folderStore from ../stores/; depends on SGlyphName from ../theme/glyphs; depends on palette, SRadii, SHair from ../theme/smartisan; depends on DesktopTitleBar, FolderPickerModal, SGlyph, SIconButton, toastStore from ../components/; depends on BrowserPage, RecentPage, SettingsPage
  * [OUTPUT]: exports DesktopShell authenticated desktop layout and PlayerLaunchRequest interface
  * [POS]: main signed-in application shell in src/pages/, hosting collapsible sidebar, tab routing, folder picker modal, and window placement persistence
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -8,7 +8,7 @@
 import { Storage, Text, View, cleanup, effect, keymap, signal } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import type { WindowPlacement, WindowRef } from "nsh/desktop";
-import { AppInfo } from "../config/app";
+import { type TranslationKey, t } from "../i18n";
 import type { DriveItem } from "../models/drive";
 import type { RecentPlayItem } from "../models/playback";
 import { authStore } from "../stores/authStore";
@@ -42,15 +42,15 @@ export interface DesktopShellProps {
 
 interface NavTabDef {
   id: DesktopTab;
-  label: string;
+  labelKey: TranslationKey;
   icon: SGlyphName;
   shortcut: string;
 }
 
 const NAV_TABS: readonly NavTabDef[] = [
-  { id: "browse", label: "Browse", icon: "folder", shortcut: "Ctrl+1" },
-  { id: "recent", label: "Recent", icon: "history", shortcut: "Ctrl+2" },
-  { id: "settings", label: "Settings", icon: "settings", shortcut: "Ctrl+3" },
+  { id: "browse", labelKey: "nav.browse", icon: "folder", shortcut: "Ctrl+1" },
+  { id: "recent", labelKey: "nav.recent", icon: "history", shortcut: "Ctrl+2" },
+  { id: "settings", labelKey: "nav.settings", icon: "settings", shortcut: "Ctrl+3" },
 ];
 
 export function DesktopShell(props: DesktopShellProps) {
@@ -139,7 +139,8 @@ export function DesktopShell(props: DesktopShellProps) {
   function handleSelectFolder(id: string, name: string) {
     void folderStore.select({ id, name });
     activeTab.set("browse");
-    toastStore.show(`Library folder set to "${name}"`);
+    const displayName = id === "root" ? t("common.oneDrive") : name;
+    toastStore.show(t("browser.toastLibrarySet", { name: displayName }));
   }
 
   function handlePlayRecent(recent: RecentPlayItem, fromBeginning = false) {
@@ -169,12 +170,16 @@ export function DesktopShell(props: DesktopShellProps) {
   };
 
   const titleText = () => {
+    const appName = t("app.name");
     const tab = activeTab();
     const root = folderStore.selectedFolder();
-    if (tab === "browse" && root) return `${AppInfo.name} — ${root.name}`;
-    if (tab === "recent") return `${AppInfo.name} — Recently played`;
-    if (tab === "settings") return `${AppInfo.name} — Settings`;
-    return AppInfo.name;
+    if (tab === "browse" && root) {
+      const rootName = root.id === "root" ? t("common.oneDrive") : root.name;
+      return `${appName} — ${rootName}`;
+    }
+    if (tab === "recent") return `${appName} — ${t("nav.recentlyPlayed")}`;
+    if (tab === "settings") return `${appName} — ${t("nav.settings")}`;
+    return appName;
   };
 
   return (
@@ -235,13 +240,15 @@ export function DesktopShell(props: DesktopShellProps) {
                       userSelect: "none",
                     }}
                   >
-                    {AppInfo.shortName}
+                    {t("app.shortName")}
                   </Text>
                 </View>
               </If>
               <SIconButton
                 icon={collapsed() ? "caretRight" : "caretLeft"}
-                label={collapsed() ? "Expand sidebar" : "Collapse sidebar"}
+                label={
+                  collapsed() ? t("nav.expandSidebar") : t("nav.collapseSidebar")
+                }
                 size={28}
                 iconSize={12}
                 onPress={() => desktopUiStore.toggleSidebar()}
@@ -250,13 +257,13 @@ export function DesktopShell(props: DesktopShellProps) {
 
             {/* Primary Navigation Tabs */}
             <View style={{ gap: 4 }}>
-              <Each of={NAV_TABS} key={(t) => t.id}>
+              <Each of={NAV_TABS} key={(tabItem) => tabItem.id}>
                 {(tab) => {
                   const selected = () => activeTab() === tab().id;
                   return (
                     <View
                       role="tab"
-                      accessibilityLabel={tab().label}
+                      accessibilityLabel={t(tab().labelKey)}
                       accessibilityState={{ selected: selected() }}
                       onPress={() => activeTab.set(tab().id)}
                       style={{
@@ -314,7 +321,7 @@ export function DesktopShell(props: DesktopShellProps) {
                               userSelect: "none",
                             }}
                           >
-                            {tab().label}
+                            {t(tab().labelKey)}
                           </Text>
                         </If>
                       </View>
@@ -351,12 +358,12 @@ export function DesktopShell(props: DesktopShellProps) {
                     userSelect: "none",
                   }}
                 >
-                  Library root
+                  {t("nav.libraryRoot")}
                 </Text>
               </If>
               <View
                 role="button"
-                accessibilityLabel="Change video library folder"
+                accessibilityLabel={t("nav.changeLibraryFolder")}
                 onPress={() => folderPickerOpen.set(true)}
                 style={{
                   flexDirection: "row",
@@ -405,7 +412,13 @@ export function DesktopShell(props: DesktopShellProps) {
                         userSelect: "none",
                       }}
                     >
-                      {folderStore.selectedFolder()?.name ?? "Choose folder…"}
+                      {(() => {
+                        const root = folderStore.selectedFolder();
+                        if (!root) return t("nav.chooseFolderEllipsis");
+                        return root.id === "root"
+                          ? t("common.oneDrive")
+                          : root.name;
+                      })()}
                     </Text>
                   </If>
                 </View>
@@ -419,7 +432,7 @@ export function DesktopShell(props: DesktopShellProps) {
           {/* Bottom User Account Strip */}
           <View
             role="button"
-            accessibilityLabel="Account settings"
+            accessibilityLabel={t("nav.accountSettings")}
             onPress={() => activeTab.set("settings")}
             style={{
               flexDirection: "row",
@@ -470,7 +483,7 @@ export function DesktopShell(props: DesktopShellProps) {
                     userSelect: "none",
                   }}
                 >
-                  {authStore.profile()?.displayName ?? "OneDrive"}
+                  {authStore.profile()?.displayName ?? t("common.oneDrive")}
                 </Text>
                 <Text
                   style={{
@@ -481,7 +494,7 @@ export function DesktopShell(props: DesktopShellProps) {
                     userSelect: "none",
                   }}
                 >
-                  {authStore.profile()?.email ?? "Signed in"}
+                  {authStore.profile()?.email ?? t("nav.signedIn")}
                 </Text>
               </View>
             </If>

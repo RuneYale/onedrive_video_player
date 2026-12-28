@@ -1,5 +1,5 @@
 /*!
- * [INPUT]: depends on nsh_platform_windows::ComponentContext, serde_json, crate::angle_dcomp, crate::dll_loader, crate::mpv_events, crate::mpv_ffi, and crate::subtitle_style
+ * [INPUT]: depends on nsh_platform_windows::ComponentContext, serde_json, crate::angle_dcomp, crate::dll_loader, crate::mpv_events, crate::mpv_ffi, crate::stream_proxy, and crate::subtitle_style
  * [OUTPUT]: exports SharedState, WorkerMsg, pack_size, and run_worker() driving libmpv events and ANGLE zero-copy rendering on a dedicated thread
  * [POS]: background media/render worker thread owned by MpvVideoComponent inside ext/odvp-native
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -18,12 +18,14 @@ use serde_json::{Value as JsonValue, json};
 use crate::angle_dcomp::{AngleDcompPipeline, RenderError, SendSwapChain};
 use crate::dll_loader::{NativeDllPaths, probe_dlls};
 use crate::mpv_events::{
-    PlaybackSnapshot, emit_progress, handle_mpv_event, observe_mpv_properties,
+    CMD_LOADFILE, CMD_SEEK, CMD_STOP, CMD_SUB_ADD, PlaybackSnapshot, emit_progress,
+    handle_mpv_event, observe_mpv_properties,
 };
 use crate::mpv_ffi::{
     MPV_EVENT_NONE, MPV_EVENT_SHUTDOWN, MPV_RENDER_UPDATE_FRAME, MpvClient, MpvLib,
     MpvRenderContext, MpvWakeup,
 };
+use crate::stream_proxy::{StreamProxyHandle, proxy_stream_url};
 use crate::subtitle_style::subtitle_style_to_mpv_props;
 
 const PROGRESS_THROTTLE: Duration = Duration::from_millis(250);
@@ -214,6 +216,7 @@ fn run_worker_inner(
     let mut last_progress_emit = Instant::now() - PROGRESS_THROTTLE;
     let mut progress_dirty = false;
     let mut force_redraw = false;
+    let mut active_proxy: Option<StreamProxyHandle> = None;
 
     'main: loop {
         if shared.stop.load(Ordering::Acquire) {
@@ -223,10 +226,11 @@ fn run_worker_inner(
         while let Ok(msg) = rx.try_recv() {
             match msg {
                 WorkerMsg::Shutdown => {
-                    let _ = mpv.command_async(0, &["stop"]);
+                    active_proxy = None;
+                    let _ = mpv.command_async(CMD_STOP, &["stop"]);
                     break 'main;
                 }
-                other => apply_worker_msg(&mpv, other, &mut state, ctx),
+                other => apply_worker_msg(&mpv, other, &mut state, &mut active_proxy, ctx),
             }
         }
 
@@ -304,7 +308,8 @@ fn run_worker_inner(
     }
 
     // Strict teardown order:
-    // detach wakeup -> clear callback & mpv_render_context_free -> reclaim cb_ptr -> mpv_terminate_destroy -> drop EGL/D3D11/SwapChain.
+    // cancel proxy -> detach wakeup -> clear callback & mpv_render_context_free -> reclaim cb_ptr -> mpv_terminate_destroy -> drop EGL/D3D11/SwapChain.
+    drop(active_proxy);
     shared.wakeup.detach();
     if !render_ctx.is_null() {
         let _ = pipeline.make_current();
@@ -380,13 +385,13 @@ fn configure_mpv(mpv: &MpvClient) {
         ("cache", "yes"),
         ("cache-pause", "yes"),
         ("cache-pause-initial", "yes"),
-        // Buffer at least 4s after an underrun instead of mpv's 1s default so
-        // high-bitrate OneDrive streams stop oscillating play/buffer every second.
-        ("cache-pause-wait", "4"),
+        // Buffer at least 3s after an underrun instead of mpv's 1s default; paired with
+        // the 6-worker local Range prefetch proxy this eliminates play/buffer oscillation.
+        ("cache-pause-wait", "3"),
         ("demuxer-readahead-secs", "60"),
         ("demuxer-max-bytes", "128MiB"),
         ("demuxer-max-back-bytes", "32MiB"),
-        ("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5,multiple_requests=1"),
+        ("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5"),
         ("network-timeout", "20"),
         ("force-seekable", "yes"),
         ("user-agent", "OneDriveVideoPlayer/2.0"),
@@ -399,16 +404,27 @@ fn configure_mpv(mpv: &MpvClient) {
             log::warn!("odvp-native: mpv option `{k}={v}` warning: {err}");
         }
     }
-    // Verify TLS certificates by default (Windows Schannel / system trust store).
-    // Allow explicit opt-out via ODVP_ALLOW_INSECURE_TLS=1 only for non-Schannel DLLs lacking a CA bundle.
-    let tls_verify = if std::env::var("ODVP_ALLOW_INSECURE_TLS").as_deref() == Ok("1") {
-        log::warn!("odvp-native: ODVP_ALLOW_INSECURE_TLS=1 set; disabling mpv TLS certificate verification");
-        "no"
-    } else {
-        "yes"
-    };
-    if let Err(err) = mpv.set_option_string("tls-verify", tls_verify) {
-        log::warn!("odvp-native: mpv option `tls-verify={tls_verify}` warning: {err}");
+    // Standalone Windows libmpv builds (e.g. media_kit's GnuTLS/OpenSSL DLL) do not
+    // bundle a CA certificate file, so forcing `tls-verify=yes` without `tls-ca-file`
+    // rejects every OneDrive HTTPS pre-signed stream. Enable strict verification when
+    // an explicit CA bundle is provided (or ODVP_FORCE_TLS_VERIFY=1), otherwise follow
+    // libmpv's default `tls-verify=no` for media CDN streams (OAuth/Graph API requests
+    // still enforce strict Windows root-store TLS via NSH's rustls PlatformVerifier).
+    let ca_file = std::env::var("ODVP_TLS_CA_FILE")
+        .ok()
+        .or_else(|| std::env::var("SSL_CERT_FILE").ok())
+        .filter(|p| !p.trim().is_empty() && Path::new(p.trim()).is_file());
+    if let Some(ca_path) = ca_file {
+        let _ = mpv.set_option_string("tls-ca-file", ca_path.trim());
+        if let Err(err) = mpv.set_option_string("tls-verify", "yes") {
+            log::warn!("odvp-native: mpv option `tls-verify=yes` warning: {err}");
+        }
+    } else if std::env::var("ODVP_FORCE_TLS_VERIFY").as_deref() == Ok("1") {
+        if let Err(err) = mpv.set_option_string("tls-verify", "yes") {
+            log::warn!("odvp-native: mpv option `tls-verify=yes` warning: {err}");
+        }
+    } else if let Err(err) = mpv.set_option_string("tls-verify", "no") {
+        log::warn!("odvp-native: mpv option `tls-verify=no` warning: {err}");
     }
     // Disable Lua script options silently when present; minimal no-Lua libmpv builds omit them.
     for (k, v) in [("ytdl", "no"), ("osc", "no")] {
@@ -420,6 +436,7 @@ fn apply_worker_msg(
     mpv: &MpvClient,
     msg: WorkerMsg,
     state: &mut PlaybackSnapshot,
+    active_proxy: &mut Option<StreamProxyHandle>,
     ctx: &ComponentContext,
 ) {
     let res = match msg {
@@ -429,6 +446,18 @@ fn apply_worker_msg(
             paused,
         } => {
             state.reset_media();
+            *active_proxy = None;
+            let effective_url = match proxy_stream_url(&url) {
+                Ok(handle) => {
+                    let local = handle.local_url().to_owned();
+                    *active_proxy = Some(handle);
+                    local
+                }
+                Err(reason) => {
+                    log::debug!("odvp-native: using direct URL ({reason})");
+                    url
+                }
+            };
             if let Some(want_paused) = paused {
                 state.paused = want_paused;
                 let _ = mpv.set_property_flag("pause", want_paused);
@@ -441,11 +470,14 @@ fn apply_worker_msg(
                     let _ = mpv.set_property_string("start", "none");
                 }
             }
-            mpv.command_async(0, &["loadfile", &url, "replace"])
+            mpv.command_async(CMD_LOADFILE, &["loadfile", &effective_url, "replace"])
         }
         WorkerMsg::Seek(seconds) => {
+            if !state.loaded_emitted {
+                return;
+            }
             let target = format!("{seconds:.3}");
-            mpv.command_async(0, &["seek", &target, "absolute"])
+            mpv.command_async(CMD_SEEK, &["seek", &target, "absolute"])
         }
         WorkerMsg::SetPaused(paused) => mpv.set_property_flag("pause", paused),
         WorkerMsg::SetVolume(vol) => mpv.set_property_f64("volume", vol.clamp(0.0, 150.0)),
@@ -454,20 +486,28 @@ fn apply_worker_msg(
         WorkerMsg::SetAudioTrack(id) => mpv.set_property_string("aid", &id),
         WorkerMsg::SetSubtitleTrack(id) => mpv.set_property_string("sid", &id),
         WorkerMsg::LoadExternalSubtitle { url, title } => match title {
-            Some(ref t) if !t.is_empty() => mpv.command_async(0, &["sub-add", &url, "select", t]),
-            _ => mpv.command_async(0, &["sub-add", &url, "select"]),
+            Some(ref t) if !t.is_empty() => {
+                mpv.command_async(CMD_SUB_ADD, &["sub-add", &url, "select", t])
+            }
+            _ => mpv.command_async(CMD_SUB_ADD, &["sub-add", &url, "select"]),
         },
         WorkerMsg::SetSubtitleStyle(style) => {
             for (prop, val) in subtitle_style_to_mpv_props(&style) {
-                if let Err(err) = mpv.set_property_string(prop, &val) {
+                let result = if prop == "sub-border-style" {
+                    mpv.set_optional_property_string(prop, &val).map(|_| ())
+                } else {
+                    mpv.set_property_string(prop, &val)
+                };
+                if let Err(err) = result {
                     log::warn!("odvp-native: subtitle style `{prop}={val}` failed: {err}");
                 }
             }
             Ok(())
         }
         WorkerMsg::Stop => {
+            *active_proxy = None;
             state.reset_media();
-            mpv.command_async(0, &["stop"])
+            mpv.command_async(CMD_STOP, &["stop"])
         }
         WorkerMsg::Shutdown => Ok(()),
     };

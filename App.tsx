@@ -1,13 +1,13 @@
 /**
- * [INPUT]: depends on mount, View, Text, signal, effect from nsh; depends on Window from nsh/desktop; depends on AppInfo from ./src/config/app; depends on ensureGlyphFont from ./src/theme/glyphs; depends on palette, SHair, SRadii from ./src/theme/smartisan; depends on authStore, folderStore, playbackStore, subtitleStyleStore, desktopUiStore from ./src/stores/; depends on DesktopTitleBar, SGlyph, ToastHost from ./src/components/; depends on DesktopShell, LoginPage, PlayerPage from ./src/pages/
+ * [INPUT]: depends on mount, View, Text, linkedSignal, cleanup from nsh; depends on Window from nsh/desktop; depends on t from ./src/i18n; depends on ensureGlyphFont from ./src/theme/glyphs; depends on palette, SHair, SRadii from ./src/theme/smartisan; depends on authStore, folderStore, playbackStore, subtitleStyleStore, desktopUiStore, localeStore from ./src/stores/; depends on DesktopTitleBar, SGlyph, ToastHost from ./src/components/; depends on DesktopShell, LoginPage, PlayerPage from ./src/pages/
  * [OUTPUT]: mounts the root OneDrive Video Player Windows desktop Window with font bootstrap, store initialization, auth/player routing, and global ToastHost
  * [POS]: NSH application entry point (nsh.json "entry")
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
-import { Text, View, effect, mount, signal } from "nsh";
+import { Text, View, cleanup, linkedSignal, mount } from "nsh";
 import { Window } from "nsh/desktop";
-import { AppInfo } from "./src/config/app";
+import { t } from "./src/i18n";
 import { DesktopTitleBar } from "./src/components/DesktopTitleBar";
 import { ToastHost } from "./src/components/SControls";
 import { SGlyph } from "./src/components/SGlyph";
@@ -17,6 +17,7 @@ import { PlayerPage } from "./src/pages/PlayerPage";
 import { authStore } from "./src/stores/authStore";
 import { desktopUiStore } from "./src/stores/desktopUiStore";
 import { folderStore } from "./src/stores/folderStore";
+import { localeStore } from "./src/stores/localeStore";
 import { playbackStore } from "./src/stores/playbackStore";
 import { subtitleStyleStore } from "./src/stores/subtitleStyleStore";
 import { ensureGlyphFont } from "./src/theme/glyphs";
@@ -36,7 +37,7 @@ function CheckingSplash() {
         backgroundColor: palette().page,
       }}
     >
-      <DesktopTitleBar title={AppInfo.name} />
+      <DesktopTitleBar title={t("app.name")} />
       <View
         style={{
           flex: 1,
@@ -71,7 +72,7 @@ function CheckingSplash() {
               userSelect: "none",
             }}
           >
-            Restoring OneDrive session…
+            {t("app.restoringSession")}
           </Text>
         </View>
       </View>
@@ -84,23 +85,22 @@ function CheckingSplash() {
 // ============================================================================
 
 function App() {
-  const activePlayer = signal<PlayerLaunchRequest | null>(null);
-
-  // Clear active playback state whenever auth leaves signedIn (sign-out or session expiry)
-  effect(() => {
-    if (authStore.phase() !== "signedIn") {
-      activePlayer.set(null);
-    }
+  // Automatically resets to null whenever authStore.phase() changes (sign-out or session expiry)
+  // without writing a signal inside an effect.
+  const activePlayer = linkedSignal<PlayerLaunchRequest | null>(() => {
+    void authStore.phase();
+    return null;
   });
 
   // Flush any debounced subtitle style edits when the root App unmounts
-  effect(() => () => {
+  cleanup(() => {
     void subtitleStyleStore.flush();
   });
 
   // Register SmartisanGlyphs font and hydrate all stores on startup
   void ensureGlyphFont().catch(() => {});
   void Promise.allSettled([
+    localeStore.load(),
     desktopUiStore.load(),
     subtitleStyleStore.load(),
     playbackStore.load(),
@@ -156,7 +156,7 @@ function App() {
 mount(() => (
   <Window
     id="main"
-    title={AppInfo.name}
+    title={t("app.name")}
     titleBar={{ style: "hidden", height: 36, controls: "app" }}
     defaultSize={{ width: 1240, height: 800 }}
     minSize={{ width: 920, height: 600 }}

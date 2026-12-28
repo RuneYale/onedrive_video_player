@@ -2,7 +2,7 @@
 > L2 | Parent: ../GEMINI.md
 
 Member list
-- `SGlyph.tsx`: Renders SmartisanGlyphs font glyphs (`SGlyphName`) with optional spin animation.
+- `SGlyph.tsx`: Renders SmartisanGlyphs font glyphs (`SGlyphName`) with centered container spin animation, plus `SSpinner` geometric circular loading ring (auto-delegated for `name="loading"`).
 - `SControls.tsx`: Provides Smartisan OS buttons (`SPrimaryButton`, `SSecondaryButton`, `SIconButton`), `SSegmentedControl`, `SCardSection`, `SListRow`, `SStateView`, `toastStore`, and warm-beige `<ToastHost />`.
 - `DesktopTitleBar.tsx`: Renders 36px custom Windows desktop title bar with window drag, caption buttons (`minimize`/`maximize`/`close`), fullscreen auto-hide, dark player mode, and unfocused opacity dimming.
 - `BrowserViews.tsx`: Renders `VideoGridCard` (16:9 thumbnail cards with subtitle count & resume bar) and `BrowserListTable` (sortable multi-column table) for `BrowserPage`.

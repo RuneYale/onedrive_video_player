@@ -1,22 +1,34 @@
 /**
- * [INPUT]: depends on View, Text, Scroll, Image from nsh; depends on ContextMenuEvent from nsh; depends on DriveItem, SortField from ../models/drive; depends on desktopUiStore, playbackStore from ../stores/; depends on formatDuration, formatFileSize, formatRelativeTime from ../utils/format; depends on palette, PLAYER_SURFACE, SRadii, SHair from ../theme/smartisan; depends on SGlyph
+ * [INPUT]: depends on View, Text, Scroll, Image from nsh; depends on ContextMenuEvent from nsh; depends on formatRelativeTimeLocalized, t from ../i18n; depends on DriveItem, SortField from ../models/drive; depends on desktopUiStore, playbackStore from ../stores/; depends on formatDuration, formatFileSize from ../utils/format; depends on palette, MEDIA_OVERLAY, PLAYER_SURFACE, SRadii, SSpace, SType, SHair from ../theme/smartisan; depends on SMediaCard, SMediaStage, SMediaBadge, SProgressRail, SMediaCaption from ./SMedia; depends on SGlyph
  * [OUTPUT]: exports VideoGridCard and BrowserListTable view renderers
- * [POS]: library presentation views in src/components/, rendered by BrowserPage in grid and list modes
+ * [POS]: library presentation views in src/components/, rendered by BrowserPage in grid and list modes. The grid card composes the shared SMedia pieces that RecentPage also uses.
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
 import { Image, Scroll, Text, View } from "nsh";
 import type { ContextMenuEvent } from "nsh";
+import { formatRelativeTimeLocalized, t } from "../i18n";
 import type { DriveItem, SortField } from "../models/drive";
 import { desktopUiStore } from "../stores/desktopUiStore";
 import { playbackStore } from "../stores/playbackStore";
+import { formatDuration, formatFileSize } from "../utils/format";
 import {
-  formatDuration,
-  formatFileSize,
-  formatRelativeTime,
-} from "../utils/format";
-import { PLAYER_SURFACE, SHair, SRadii, palette } from "../theme/smartisan";
+  MEDIA_OVERLAY,
+  PLAYER_SURFACE,
+  SHair,
+  SRadii,
+  SSpace,
+  SType,
+  palette,
+} from "../theme/smartisan";
 import { SGlyph } from "./SGlyph";
+import {
+  SMediaBadge,
+  SMediaCaption,
+  SMediaCard,
+  SMediaStage,
+  SProgressRail,
+} from "./SMedia";
 
 // ============================================================================
 // Adaptive 16:9 Grid Card (Folder & Video)
@@ -38,210 +50,45 @@ export function VideoGridCard(props: VideoGridCardProps) {
     return Math.max(0, Math.min(1, p.position / p.duration));
   };
 
+  const meta = () => {
+    const kind = props.item.isFolder
+      ? t("common.folder")
+      : props.item.size != null
+        ? formatFileSize(props.item.size)
+        : t("common.video");
+    const modified = props.item.lastModified
+      ? formatRelativeTimeLocalized(props.item.lastModified)
+      : null;
+    return modified ? `${kind} · ${modified}` : kind;
+  };
+
   return (
-    <View
-      role="button"
+    <SMediaCard
+      label={props.item.name}
       onPress={props.onPress}
       onContextMenu={props.onContextMenu}
-      style={{
-        backgroundColor: palette().card,
-        borderRadius: SRadii.lg,
-        borderWidth: SHair.base,
-        borderColor: palette().border,
-        boxShadow: palette().cardShadow,
-        overflow: "hidden",
-        cursor: "pointer",
-      }}
-      hoverStyle={{ borderColor: palette().accent }}
-      activeStyle={{ backgroundColor: palette().cardPressed }}
     >
-      {/* 16:9 Media Stage */}
-      <View
-        style={{
-          width: "100%",
-          aspectRatio: "16 / 9",
-          backgroundColor: props.item.isFolder
-            ? palette().pageStripe
-            : PLAYER_SURFACE,
-          alignItems: "center",
-          justifyContent: "center",
-          position: "relative",
-          overflow: "hidden",
-        }}
+      <SMediaStage
+        kind={props.item.isFolder ? "folder" : "video"}
+        thumbnailUrl={props.item.thumbnailUrl}
       >
-        <If
-          when={props.item.isFolder}
-          else={
-            <If
-              when={props.item.thumbnailUrl}
-              else={
-                <SGlyph
-                  name="film"
-                  size={34}
-                  color="rgba(255, 255, 255, 0.24)"
-                />
-              }
-            >
-              {(url) => (
-                <Image
-                  src={url()}
-                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                />
-              )}
-            </If>
-          }
-        >
-          <View
-            style={{
-              width: 52,
-              height: 52,
-              borderRadius: SRadii.xl,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: palette().accentTint,
-            }}
-          >
-            <SGlyph name="folder" size={28} color={palette().accent} />
-          </View>
-        </If>
-
-        {/* Subtitle Match Count Badge */}
         <If when={!props.item.isFolder && props.subtitleCount > 0}>
-          <View
-            style={{
-              position: "absolute",
-              top: 8,
-              right: 8,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 3,
-              paddingHorizontal: 6,
-              paddingVertical: 2,
-              borderRadius: SRadii.xs,
-              backgroundColor: "rgba(11, 11, 15, 0.78)",
-              borderWidth: SHair.thin,
-              borderColor: "rgba(255, 255, 255, 0.16)",
-            }}
-          >
-            <SGlyph name="subtitles" size={11} color="#FFFFFF" />
-            <Text
-              style={{
-                fontSize: 10.5,
-                fontWeight: "600",
-                color: "#FFFFFF",
-                fontVariant: ["tabular-nums"],
-                userSelect: "none",
-              }}
-            >
-              {props.subtitleCount}
-            </Text>
-          </View>
+          <SMediaBadge
+            corner="topRight"
+            icon="subtitles"
+            text={String(props.subtitleCount)}
+          />
         </If>
-
-        {/* Resume Timestamp Badge */}
         <If when={progressRatio() > 0.01}>
-          <View
-            style={{
-              position: "absolute",
-              right: 8,
-              bottom: 10,
-              paddingHorizontal: 6,
-              paddingVertical: 2,
-              borderRadius: SRadii.xs,
-              backgroundColor: "rgba(11, 11, 15, 0.80)",
-            }}
-          >
-            <Text
-              style={{
-                fontSize: 10.5,
-                fontWeight: "600",
-                color: "#FFFFFF",
-                fontVariant: ["tabular-nums"],
-                userSelect: "none",
-              }}
-            >
-              {formatDuration(progress()?.position ?? 0)}
-            </Text>
-          </View>
+          <SMediaBadge
+            corner="bottomRight"
+            text={formatDuration(progress()?.position ?? 0)}
+          />
+          <SProgressRail ratio={progressRatio()} />
         </If>
-
-        {/* Bottom Progress Rail */}
-        <If when={progressRatio() > 0.01}>
-          <View
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: 3.5,
-              backgroundColor: "rgba(255, 255, 255, 0.22)",
-            }}
-          >
-            <View
-              style={{
-                height: 3.5,
-                width: `${Math.round(progressRatio() * 100)}%`,
-                backgroundColor: palette().accent,
-              }}
-            />
-          </View>
-        </If>
-      </View>
-
-      {/* Card Footer */}
-      <View style={{ paddingHorizontal: 12, paddingVertical: 10, gap: 4 }}>
-        <Text
-          style={{
-            fontSize: 13,
-            fontWeight: "500",
-            lineHeight: 18,
-            color: palette().title,
-            numberOfLines: 2,
-            textOverflow: "ellipsis",
-            userSelect: "none",
-          }}
-        >
-          {props.item.name}
-        </Text>
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 8,
-          }}
-        >
-          <Text
-            style={{
-              fontSize: 11.5,
-              color: palette().subtitle,
-              fontVariant: ["tabular-nums"],
-              userSelect: "none",
-            }}
-          >
-            {props.item.isFolder
-              ? "Folder"
-              : props.item.size != null
-                ? formatFileSize(props.item.size)
-                : "Video"}
-          </Text>
-          <If when={props.item.lastModified}>
-            {(dt) => (
-              <Text
-                style={{
-                  fontSize: 11,
-                  color: palette().subtitleOther,
-                  fontVariant: ["tabular-nums"],
-                  userSelect: "none",
-                }}
-              >
-                {formatRelativeTime(dt())}
-              </Text>
-            )}
-          </If>
-        </View>
-      </View>
-    </View>
+      </SMediaStage>
+      <SMediaCaption title={props.item.name} meta={meta()} />
+    </SMediaCard>
   );
 }
 
@@ -256,6 +103,10 @@ export interface BrowserListTableProps {
   onContextMenu: (item: DriveItem, e: ContextMenuEvent) => void;
 }
 
+const COL_PROGRESS = 96;
+const COL_MODIFIED = 120;
+const COL_SIZE = 96;
+
 export function BrowserListTable(props: BrowserListTableProps) {
   function SortColumnHeader(col: {
     field: SortField;
@@ -266,22 +117,23 @@ export function BrowserListTable(props: BrowserListTableProps) {
     const active = () => desktopUiStore.sortField() === col.field;
     return (
       <View
+        role="button"
+        accessibilityLabel={`Sort by ${col.label}`}
         onPress={() => void desktopUiStore.setSort(col.field)}
         style={{
           flexDirection: "row",
           alignItems: "center",
           justifyContent: col.alignRight ? "flex-end" : "flex-start",
-          gap: 5,
+          gap: SSpace.xxs,
           ...(col.width ? { width: col.width, flexShrink: 0 } : { flex: 1, minWidth: 0 }),
           cursor: "pointer",
         }}
       >
         <Text
           style={{
-            fontSize: 11.5,
+            fontSize: SType.caption,
             fontWeight: "600",
-            letterSpacing: 0.3,
-            color: active() ? palette().accentText : palette().subtitle,
+            color: active() ? palette().titleOther : palette().subtitle,
             userSelect: "none",
           }}
         >
@@ -291,7 +143,7 @@ export function BrowserListTable(props: BrowserListTableProps) {
           <SGlyph
             name={desktopUiStore.sortAscending() ? "caretUp" : "caretDown"}
             size={10}
-            color={palette().accent}
+            color={palette().titleOther}
           />
         </If>
       </View>
@@ -299,13 +151,13 @@ export function BrowserListTable(props: BrowserListTableProps) {
   }
 
   return (
-    <View style={{ flex: 1, padding: 18 }}>
+    <View style={{ flex: 1, padding: SSpace.md }}>
       <View
         style={{
           flex: 1,
           backgroundColor: palette().card,
           borderRadius: SRadii.lg,
-          borderWidth: SHair.base,
+          borderWidth: SHair.thin,
           borderColor: palette().border,
           boxShadow: palette().cardShadow,
           overflow: "hidden",
@@ -316,53 +168,65 @@ export function BrowserListTable(props: BrowserListTableProps) {
           style={{
             flexDirection: "row",
             alignItems: "center",
-            gap: 14,
-            paddingHorizontal: 16,
-            paddingVertical: 10,
+            gap: SSpace.sm,
+            height: 36,
+            paddingHorizontal: SSpace.md,
             backgroundColor: palette().dialogHeader,
-            borderBottomWidth: SHair.base,
+            borderBottomWidth: SHair.thin,
             borderBottomColor: palette().border,
           }}
         >
-          <SortColumnHeader field="name" label="Name" />
-          <View style={{ width: 96, flexShrink: 0 }}>
+          <SortColumnHeader field="name" label={t("browser.sortName")} />
+          <View style={{ width: COL_PROGRESS, flexShrink: 0 }}>
             <Text
               style={{
-                fontSize: 11.5,
+                fontSize: SType.caption,
                 fontWeight: "600",
                 color: palette().subtitle,
                 userSelect: "none",
               }}
             >
-              Progress
+              {t("browser.colProgress")}
             </Text>
           </View>
-          <SortColumnHeader field="modified" label="Modified" width={120} />
-          <SortColumnHeader field="size" label="Size" width={96} alignRight />
+          <SortColumnHeader
+            field="modified"
+            label={t("browser.sortModified")}
+            width={COL_MODIFIED}
+          />
+          <SortColumnHeader
+            field="size"
+            label={t("browser.sortSize")}
+            width={COL_SIZE}
+            alignRight
+          />
         </View>
 
         {/* Rows */}
         <Scroll style={{ flex: 1 }}>
           <Each of={props.items} key={(item) => item.id}>
-            {(item) => {
+            {(item, idx) => {
               const prog = () =>
                 item().isFolder
                   ? undefined
                   : playbackStore.getProgress(item().id);
               const subCount = () => props.subtitleCounts[item().id] ?? 0;
+              const isLast = () => idx() === props.items.length - 1;
 
               return (
                 <View
                   role="row"
+                  accessibilityLabel={item().name}
                   onPress={() => props.onOpen(item())}
                   onContextMenu={(e) => props.onContextMenu(item(), e)}
                   style={{
                     flexDirection: "row",
                     alignItems: "center",
-                    gap: 14,
-                    paddingHorizontal: 16,
-                    paddingVertical: 10,
-                    borderBottomWidth: SHair.thin,
+                    gap: SSpace.sm,
+                    minHeight: 48,
+                    paddingHorizontal: SSpace.md,
+                    paddingVertical: SSpace.xs,
+                    borderBottomWidth: isLast() ? 0 : SHair.thin,
                     borderBottomColor: palette().divider,
                     cursor: "pointer",
                   }}
@@ -376,19 +240,19 @@ export function BrowserListTable(props: BrowserListTableProps) {
                       minWidth: 0,
                       flexDirection: "row",
                       alignItems: "center",
-                      gap: 11,
+                      gap: SSpace.sm,
                     }}
                   >
                     <View
                       style={{
-                        width: 44,
-                        height: 26,
+                        width: 48,
+                        height: 27,
                         flexShrink: 0,
                         borderRadius: SRadii.xs,
                         alignItems: "center",
                         justifyContent: "center",
                         backgroundColor: item().isFolder
-                          ? palette().accentTint
+                          ? palette().pageStripe
                           : PLAYER_SURFACE,
                         overflow: "hidden",
                       }}
@@ -399,11 +263,7 @@ export function BrowserListTable(props: BrowserListTableProps) {
                           <If
                             when={item().thumbnailUrl}
                             else={
-                              <SGlyph
-                                name="film"
-                                size={13}
-                                color="rgba(255,255,255,0.48)"
-                              />
+                              <SGlyph name="film" size={13} color={MEDIA_OVERLAY.glyph} />
                             }
                           >
                             {(url) => (
@@ -419,14 +279,14 @@ export function BrowserListTable(props: BrowserListTableProps) {
                           </If>
                         }
                       >
-                        <SGlyph name="folder" size={14} color={palette().accent} />
+                        <SGlyph name="folder" size={15} color={palette().icon} />
                       </If>
                     </View>
 
                     <Text
                       style={{
                         flex: 1,
-                        fontSize: 13.5,
+                        fontSize: SType.body,
                         fontWeight: "500",
                         color: palette().title,
                         numberOfLines: 1,
@@ -442,19 +302,21 @@ export function BrowserListTable(props: BrowserListTableProps) {
                         style={{
                           flexDirection: "row",
                           alignItems: "center",
-                          gap: 3,
-                          paddingHorizontal: 6,
-                          paddingVertical: 2,
+                          gap: SSpace.xxs,
+                          paddingHorizontal: SSpace.xs,
+                          paddingVertical: 1,
                           borderRadius: SRadii.xs,
-                          backgroundColor: palette().accentTint,
+                          backgroundColor: palette().page,
+                          borderWidth: SHair.thin,
+                          borderColor: palette().border,
                         }}
                       >
-                        <SGlyph name="subtitles" size={11} color={palette().accent} />
+                        <SGlyph name="subtitles" size={11} color={palette().icon} />
                         <Text
                           style={{
-                            fontSize: 10.5,
+                            fontSize: SType.micro,
                             fontWeight: "600",
-                            color: palette().accentText,
+                            color: palette().subtitle,
                             fontVariant: ["tabular-nums"],
                             userSelect: "none",
                           }}
@@ -466,14 +328,14 @@ export function BrowserListTable(props: BrowserListTableProps) {
                   </View>
 
                   {/* Progress Column */}
-                  <View style={{ width: 96, flexShrink: 0 }}>
+                  <View style={{ width: COL_PROGRESS, flexShrink: 0 }}>
                     <If
                       when={prog() && prog()!.duration > 0}
                       else={
                         <Text
                           style={{
-                            fontSize: 12,
-                            color: palette().subtitleOther,
+                            fontSize: SType.caption,
+                            color: palette().disabled,
                             userSelect: "none",
                           }}
                         >
@@ -481,10 +343,10 @@ export function BrowserListTable(props: BrowserListTableProps) {
                         </Text>
                       }
                     >
-                      <View style={{ gap: 3 }}>
+                      <View style={{ gap: SSpace.xxs }}>
                         <Text
                           style={{
-                            fontSize: 11,
+                            fontSize: SType.micro,
                             color: palette().subtitle,
                             fontVariant: ["tabular-nums"],
                             userSelect: "none",
@@ -522,25 +384,25 @@ export function BrowserListTable(props: BrowserListTableProps) {
                   {/* Modified */}
                   <Text
                     style={{
-                      width: 120,
+                      width: COL_MODIFIED,
                       flexShrink: 0,
-                      fontSize: 12,
+                      fontSize: SType.caption,
                       color: palette().subtitle,
                       fontVariant: ["tabular-nums"],
                       userSelect: "none",
                     }}
                   >
                     {item().lastModified
-                      ? formatRelativeTime(item().lastModified!)
+                      ? formatRelativeTimeLocalized(item().lastModified!)
                       : "—"}
                   </Text>
 
                   {/* Size */}
                   <Text
                     style={{
-                      width: 96,
+                      width: COL_SIZE,
                       flexShrink: 0,
-                      fontSize: 12,
+                      fontSize: SType.caption,
                       color: palette().subtitle,
                       textAlign: "right",
                       fontVariant: ["tabular-nums"],
@@ -548,7 +410,7 @@ export function BrowserListTable(props: BrowserListTableProps) {
                     }}
                   >
                     {item().isFolder
-                      ? "Folder"
+                      ? t("common.folder")
                       : item().size != null
                         ? formatFileSize(item().size!)
                         : "—"}

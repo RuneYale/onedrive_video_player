@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on View, Text, Scroll from nsh; depends on Popover from nsh/base; depends on AudioChoice, SubtitleChoice, SubtitleChoiceGroups from ../models/subtitle; depends on palette, SRadii, SHair from ../theme/smartisan; depends on SGlyph from ../components/
+ * [INPUT]: depends on View, Text, Scroll from nsh; depends on Popover from nsh/base; depends on localizeSubtitleChoiceLabel, localizeSubtitleGroupLabel, t from ../i18n; depends on AudioChoice, SubtitleChoice, SubtitleChoiceGroups from ../models/subtitle; depends on palette, SRadii, SHair from ../theme/smartisan; depends on SGlyph from ../components/
  * [OUTPUT]: exports PlayerSpeedPopover, PlayerTrackPopover, and PLAYBACK_RATES constant
  * [POS]: dark translucent (no backdropFilter) speed and audio/subtitle popovers in src/player/, mounted in PlayerOverlays bottom bar
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -7,6 +7,11 @@
 
 import { Scroll, Text, View } from "nsh";
 import { Popover } from "nsh/base";
+import {
+  localizeSubtitleChoiceLabel,
+  localizeSubtitleGroupLabel,
+  t,
+} from "../i18n";
 import type {
   AudioChoice,
   SubtitleChoice,
@@ -144,7 +149,7 @@ export function PlayerSpeedPopover(props: PlayerSpeedPopoverProps) {
       trigger={
         <View
           role="button"
-          accessibilityLabel="Playback speed"
+          accessibilityLabel={t("player.playbackSpeed")}
           style={{
             height: 32,
             paddingHorizontal: 10,
@@ -176,11 +181,11 @@ export function PlayerSpeedPopover(props: PlayerSpeedPopoverProps) {
       }
     >
       <View style={{ gap: 2 }}>
-        <PopoverGroupHeading title="Playback speed" />
+        <PopoverGroupHeading title={t("player.playbackSpeed")} />
         <Each of={PLAYBACK_RATES} key={(r) => r}>
           {(r) => (
             <PopoverOptionRow
-              label={r() === 1 ? "1.0x (Normal)" : `${r()}x`}
+              label={r() === 1 ? t("player.speedNormal") : `${r()}x`}
               selected={Math.abs(props.rate - r()) < 0.01}
               onPress={() => {
                 props.onRateChange(r());
@@ -214,8 +219,8 @@ export function PlayerTrackPopover(props: PlayerTrackPopoverProps) {
   const trackLabel = () => {
     const all = props.subtitleGroups.groups.flatMap((g) => g.choices);
     const active = all.find((c) => c.id === props.selectedSubtitleId);
-    if (!active || active.kind === "off") return "Sub";
-    if (active.kind === "auto") return "Auto";
+    if (!active || active.kind === "off") return t("player.subButtonShort");
+    if (active.kind === "auto") return t("player.subButtonAuto");
     return active.kind === "external" ? "EXT" : "CC";
   };
 
@@ -231,7 +236,7 @@ export function PlayerTrackPopover(props: PlayerTrackPopoverProps) {
       trigger={
         <View
           role="button"
-          accessibilityLabel="Subtitles and audio tracks"
+          accessibilityLabel={t("player.subtitlesAndAudio")}
           style={{
             height: 32,
             paddingHorizontal: 10,
@@ -270,16 +275,18 @@ export function PlayerTrackPopover(props: PlayerTrackPopoverProps) {
         <Each of={props.subtitleGroups.groups} key={(g) => g.label}>
           {(group) => (
             <View style={{ gap: 2 }}>
-              <PopoverGroupHeading title={group().label} />
+              <PopoverGroupHeading
+                title={localizeSubtitleGroupLabel(group().label)}
+              />
               <Each of={group().choices} key={(c) => c.id}>
                 {(choice) => (
                   <PopoverOptionRow
-                    label={choice().label}
+                    label={localizeSubtitleChoiceLabel(choice())}
                     badge={
                       choice().kind === "external"
                         ? "EXT"
                         : choice().kind === "auto"
-                          ? "Auto"
+                          ? t("player.subButtonAuto")
                           : undefined
                     }
                     selected={props.selectedSubtitleId === choice().id}
@@ -303,7 +310,7 @@ export function PlayerTrackPopover(props: PlayerTrackPopoverProps) {
               marginHorizontal: 8,
             }}
           />
-          <PopoverGroupHeading title="Audio tracks" />
+          <PopoverGroupHeading title={t("player.audioTracks")} />
           <Each of={props.audioChoices} key={(a) => a.id}>
             {(audio) => (
               <PopoverOptionRow
@@ -353,7 +360,7 @@ export function PlayerTrackPopover(props: PlayerTrackPopoverProps) {
               userSelect: "none",
             }}
           >
-            Subtitle appearance…
+            {t("player.subtitleAppearanceEllipsis")}
           </Text>
         </View>
       </Scroll>

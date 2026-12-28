@@ -20,6 +20,8 @@ use crate::dll_loader::load_library_path;
 // libmpv 2.x ABI Constants
 // ============================================================================
 
+pub(crate) const MPV_ERROR_PROPERTY_NOT_FOUND: c_int = -8;
+
 pub(crate) const MPV_FORMAT_NONE: c_int = 0;
 pub(crate) const MPV_FORMAT_STRING: c_int = 1;
 pub(crate) const MPV_FORMAT_OSD_STRING: c_int = 2;
@@ -387,6 +389,27 @@ impl MpvClient {
             (self.lib.mpv_set_property_string)(self.handle, c_name.as_ptr(), c_val.as_ptr())
         };
         self.check(&format!("mpv_set_property_string({name})"), code)
+    }
+
+    /// Sets a string property that may not exist on older libmpv builds (e.g. `sub-border-style`
+    /// added in mpv 0.39). Returns `Ok(false)` when libmpv reports `MPV_ERROR_PROPERTY_NOT_FOUND`.
+    pub(crate) fn set_optional_property_string(
+        &self,
+        name: &str,
+        value: &str,
+    ) -> Result<bool, String> {
+        let c_name =
+            CString::new(name).map_err(|e| format!("Invalid property name `{name}`: {e}"))?;
+        let c_val = CString::new(value)
+            .map_err(|e| format!("Invalid property value for `{name}`: {e}"))?;
+        let code = unsafe {
+            (self.lib.mpv_set_property_string)(self.handle, c_name.as_ptr(), c_val.as_ptr())
+        };
+        if code == MPV_ERROR_PROPERTY_NOT_FOUND {
+            return Ok(false);
+        }
+        self.check(&format!("mpv_set_property_string({name})"), code)?;
+        Ok(true)
     }
 
     pub(crate) fn set_property_flag(&self, name: &str, value: bool) -> Result<(), String> {

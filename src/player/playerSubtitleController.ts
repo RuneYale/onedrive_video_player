@@ -1,10 +1,11 @@
 /**
- * [INPUT]: depends on DriveItem from ../models/drive; depends on SubtitleChoice, SubtitleChoiceGroups from ../models/subtitle; depends on graphService from ../services/graphService; depends on SUBTITLE_AUTO_ID, externalChoiceId, pickSubtitleForAutoLoad from ../services/subtitleService; depends on playbackStore from ../stores/playbackStore; depends on SGlyphName from ../theme/glyphs; depends on toastStore from ../components/SControls; depends on createMpvCommands from ./MpvVideoView
+ * [INPUT]: depends on localizeSubtitleChoiceLabel, t from ../i18n; depends on DriveItem from ../models/drive; depends on SubtitleChoice, SubtitleChoiceGroups from ../models/subtitle; depends on graphService from ../services/graphService; depends on SUBTITLE_AUTO_ID, externalChoiceId, pickSubtitleForAutoLoad from ../services/subtitleService; depends on playbackStore from ../stores/playbackStore; depends on SGlyphName from ../theme/glyphs; depends on toastStore from ../components/SControls; depends on createMpvCommands from ./MpvVideoView
  * [OUTPUT]: exports createPlayerSubtitleController factory and PlayerSubtitleController interface
  * [POS]: subtitle selection, preference persistence, and async track/external-sub reconciliation controller in src/player/, used by PlayerPage
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
+import { localizeSubtitleChoiceLabel, t } from "../i18n";
 import type { DriveItem } from "../models/drive";
 import type { SubtitleChoice, SubtitleChoiceGroups } from "../models/subtitle";
 import { graphService } from "../services/graphService";
@@ -107,7 +108,7 @@ export function createPlayerSubtitleController(
         if (deps.currentVideo().id !== vid.id) return;
         deps.commands.loadExternalSubtitle(subUrl, choice.detail ?? choice.label);
       } catch {
-        toastStore.show("Failed to load external subtitle");
+        toastStore.show(t("player.toastExternalSubFailed"));
       }
     }
   }
@@ -166,7 +167,10 @@ export function createPlayerSubtitleController(
     const idx = flat.findIndex((c) => c.id === deps.selectedSubtitleId());
     const next = flat[(idx + 1) % flat.length];
     void applyChoice(next, true);
-    deps.showHud("subtitles", `Subtitles: ${next.label}`);
+    deps.showHud(
+      "subtitles",
+      t("player.hudSubtitles", { label: localizeSubtitleChoiceLabel(next) }),
+    );
   }
 
   return {

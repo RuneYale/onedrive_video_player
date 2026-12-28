@@ -3,6 +3,7 @@
 
 Member list
 config/: Azure Entra ID OAuth client configuration and centralized app metadata (see config/GEMINI.md)
+i18n/: English (`en`) and Simplified Chinese (`zh-CN`) string dictionaries, reactive `t()`, and localized error/track/time helpers (see i18n/GEMINI.md)
 models/: Core domain models, error taxonomy, drive/subtitle/playback types (see models/GEMINI.md)
 services/: Microsoft OAuth/Graph HTTP clients, DPAPI token storage, subtitle matcher, and progress/preference persistence (see services/GEMINI.md)
 stores/: Reactive NSH signal stores for auth, folder root, drive stack/cache, playback, subtitle style, and desktop UI preferences (see stores/GEMINI.md)

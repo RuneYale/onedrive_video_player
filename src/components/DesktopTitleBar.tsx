@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on View, Text, signal from nsh; depends on currentWindow from nsh/desktop; depends on palette, PLAYER_SURFACE, SHair, SRadii from ../theme/smartisan; depends on SGlyph
+ * [INPUT]: depends on View, Text, signal from nsh; depends on currentWindow from nsh/desktop; depends on t from ../i18n; depends on palette, PLAYER_SURFACE, SHair, SRadii from ../theme/smartisan; depends on SGlyph
  * [OUTPUT]: exports DesktopTitleBar custom 36px Windows desktop title bar component
  * [POS]: chrome header in src/components/, rendered at top of DesktopShell, LoginPage, and PlayerPage (dark mode)
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -9,6 +9,7 @@ import { Text, View, signal } from "nsh";
 import type { JSX } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import type { WindowRef } from "nsh/desktop";
+import { t } from "../i18n";
 import { PLAYER_SURFACE, SHair, SRadii, palette } from "../theme/smartisan";
 import { SGlyph } from "./SGlyph";
 
@@ -93,7 +94,7 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
             <View
               desktop={{ windowDrag: false }}
               role="button"
-              accessibilityLabel="Back"
+              accessibilityLabel={t("common.back")}
               onPress={() => props.onBack?.()}
               style={{
                 width: 26,
@@ -122,7 +123,7 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
               textOverflow: "ellipsis",
             }}
           >
-            {props.title ?? "OneDrive Video Player"}
+            {props.title ?? t("app.name")}
           </Text>
         </View>
 
@@ -154,7 +155,7 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
           <View
             desktop={{ windowControl: "minimize" }}
             role="button"
-            accessibilityLabel="Minimize"
+            accessibilityLabel={t("common.minimize")}
             onPress={() => win?.minimize()}
             style={{
               width: 46,
@@ -177,7 +178,9 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
           <View
             desktop={{ windowControl: "maximize" }}
             role="button"
-            accessibilityLabel={isMaximized() ? "Restore" : "Maximize"}
+            accessibilityLabel={
+              isMaximized() ? t("common.restore") : t("common.maximize")
+            }
             onPress={() =>
               win?.setMode(isMaximized() ? "normal" : "maximized")
             }
@@ -237,7 +240,7 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
           <View
             desktop={{ windowControl: "close" }}
             role="button"
-            accessibilityLabel="Close"
+            accessibilityLabel={t("common.close")}
             onPress={() => win?.close()}
             onMouseEnter={() => closeHovered.set(true)}
             onMouseLeave={() => closeHovered.set(false)}

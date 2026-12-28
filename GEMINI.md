@@ -2,7 +2,7 @@
 Native Shell (NSH) 0.11.0 + TypeScript/TSX (QuickJS) + Rust 2024 (`ext/odvp-native`) + DirectComposition / DXGI SwapChain / ANGLE EGL + libmpv + Windows DPAPI + Smartisan OS UI
 
 <directory>
-src/ - NSH TSX application source (9 subdirectories: config, models, services, stores, utils, theme, components, player, pages)
+src/ - NSH TSX application source (10 subdirectories: config, i18n, models, services, stores, utils, theme, components, player, pages)
 ext/odvp-native/ - Rust NSH native extension exporting Windows DPAPI SecretStore, MpvRuntime probe, and DirectComposition libmpv NativeComponent (`com.odvp.mpv_video`)
 tests/ - NSH TypeScript unit tests for core services, subtitle matching, sorting, and persistence
 assets/ - Bundled SmartisanGlyphs Phosphor fill icon font (`assets/fonts/smartisan_glyphs.ttf`) and local Windows DLL drop folder (`assets/native/windows/`)

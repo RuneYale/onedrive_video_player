@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on View, Text, Scroll, signal, computed, keymap, windowSize from nsh; depends on Input from nsh/base; depends on Menu from nsh/desktop; depends on DriveFolder, DriveItem, SortField, ViewMode, isVideoFile, sortDriveItems from ../models/drive; depends on computeSubtitleMatchCounts from ../services/subtitleService; depends on driveStore, folderStore, playbackStore, desktopUiStore from ../stores/; depends on palette, SRadii, SHair from ../theme/smartisan; depends on BrowserListTable, VideoGridCard, SGlyph, SControls from ../components/
+ * [INPUT]: depends on View, Text, Scroll, signal, computed, keymap, windowSize from nsh; depends on Input from nsh/base; depends on Menu from nsh/desktop; depends on localizeAppError, t from ../i18n; depends on DriveFolder, DriveItem, SortField, ViewMode, isVideoFile, sortDriveItems from ../models/drive; depends on computeSubtitleMatchCounts from ../services/subtitleService; depends on driveStore, folderStore, playbackStore, desktopUiStore from ../stores/; depends on palette, SRadii, SHair from ../theme/smartisan; depends on BrowserListTable, VideoGridCard, SGlyph, SControls from ../components/
  * [OUTPUT]: exports BrowserPage OneDrive library browser with breadcrumb toolbar, inline search, adaptive 2-6 column grid, and sortable table list view
  * [POS]: primary library browsing tab in src/pages/, mounted inside DesktopShell
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -18,6 +18,7 @@ import type { ContextMenuEvent, InputRef } from "nsh";
 import { Input } from "nsh/base";
 import { Menu } from "nsh/desktop";
 import type { MenuItem } from "nsh/desktop";
+import { localizeAppError, t } from "../i18n";
 import { isVideoFile, sortDriveItems } from "../models/drive";
 import type { DriveFolder, DriveItem, SortField, ViewMode } from "../models/drive";
 import { computeSubtitleMatchCounts } from "../services/subtitleService";
@@ -40,10 +41,10 @@ const VIEW_MODE_OPTIONS: readonly { value: ViewMode; icon: "grid" | "list" }[] =
   { value: "list", icon: "list" },
 ];
 
-const SORT_OPTIONS: readonly { value: SortField; label: string }[] = [
-  { value: "name", label: "Name" },
-  { value: "modified", label: "Date" },
-  { value: "size", label: "Size" },
+const getSortOptions = (): readonly { value: SortField; label: string }[] => [
+  { value: "name", label: t("browser.sortName") },
+  { value: "modified", label: t("browser.sortDate") },
+  { value: "size", label: t("browser.sortSize") },
 ];
 
 export interface BrowserPageProps {
@@ -127,19 +128,22 @@ export function BrowserPage(props: BrowserPageProps) {
     const prog = playbackStore.getProgress(item.id);
     const items: (MenuItem | false)[] = [
       {
-        label: prog && prog.position > 5 ? "Resume playback" : "Play",
+        label:
+          prog && prog.position > 5
+            ? t("browser.resumePlayback")
+            : t("browser.play"),
         onSelect: () => handleOpenItem(item, false),
       },
       Boolean(prog && prog.position > 5) && {
-        label: "Play from beginning",
+        label: t("browser.playFromBeginning"),
         onSelect: () => handleOpenItem(item, true),
       },
       Boolean(prog) && { type: "separator" as const },
       Boolean(prog) && {
-        label: "Clear progress",
+        label: t("browser.clearProgress"),
         onSelect: () => {
           void playbackStore.clearProgress(item.id);
-          toastStore.show("Playback progress cleared");
+          toastStore.show(t("browser.toastProgressCleared"));
         },
       },
     ];
@@ -163,7 +167,7 @@ export function BrowserPage(props: BrowserPageProps) {
       >
         <SIconButton
           icon="arrowLeft"
-          label="Back"
+          label={t("common.back")}
           size={30}
           disabled={!driveStore.canGoBack()}
           onPress={() => void driveStore.goBack()}
@@ -212,7 +216,7 @@ export function BrowserPage(props: BrowserPageProps) {
                         userSelect: "none",
                       }}
                     >
-                      {crumb().name}
+                      {crumb().id === "root" ? t("common.oneDrive") : crumb().name}
                     </Text>
                   </View>
                 </View>
@@ -244,7 +248,7 @@ export function BrowserPage(props: BrowserPageProps) {
               searchRef = node;
             }}
             value={query()}
-            placeholder="Filter (Ctrl+F)"
+            placeholder={t("browser.filterPlaceholder")}
             onChange={(e) => query.set(e.value)}
             style={{
               flex: 1,
@@ -260,7 +264,7 @@ export function BrowserPage(props: BrowserPageProps) {
           <If when={query().length > 0}>
             <View
               role="button"
-              accessibilityLabel="Clear search"
+              accessibilityLabel={t("common.clearSearch")}
               onPress={() => query.set("")}
               style={{ cursor: "pointer", padding: 2 }}
             >
@@ -273,7 +277,7 @@ export function BrowserPage(props: BrowserPageProps) {
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
           <SSegmentedControl
             compact
-            options={SORT_OPTIONS}
+            options={getSortOptions()}
             value={desktopUiStore.sortField()}
             onChange={(field) => void desktopUiStore.setSort(field)}
           />
@@ -281,7 +285,7 @@ export function BrowserPage(props: BrowserPageProps) {
             icon={
               desktopUiStore.sortAscending() ? "sortAscending" : "sortDescending"
             }
-            label="Toggle sort order"
+            label={t("browser.toggleSortOrder")}
             size={30}
             onPress={() =>
               void desktopUiStore.setSortAscending(!desktopUiStore.sortAscending())
@@ -299,7 +303,7 @@ export function BrowserPage(props: BrowserPageProps) {
 
         <SIconButton
           icon="refresh"
-          label="Refresh folder"
+          label={t("browser.refreshFolder")}
           size={30}
           spin={driveStore.loading()}
           onPress={() => void driveStore.refresh()}
@@ -313,11 +317,11 @@ export function BrowserPage(props: BrowserPageProps) {
           <SStateView
             kind="empty"
             icon="folder"
-            title="Select a video library folder"
-            message="Choose a OneDrive folder to use as your library root, or browse your entire OneDrive."
-            actionLabel="Choose folder"
+            title={t("browser.emptySelectRootTitle")}
+            message={t("browser.emptySelectRootMessage")}
+            actionLabel={t("browser.chooseFolder")}
             onAction={props.onOpenFolderPicker}
-            secondaryLabel="Use whole OneDrive"
+            secondaryLabel={t("browser.useWholeOneDrive")}
             onSecondary={() =>
               void folderStore.select({ id: "root", name: "OneDrive" })
             }
@@ -338,15 +342,21 @@ export function BrowserPage(props: BrowserPageProps) {
                       icon={query().trim() ? "search" : "film"}
                       title={
                         query().trim()
-                          ? "No matching videos or folders"
-                          : "No videos in this folder"
+                          ? t("browser.emptyNoMatchTitle")
+                          : t("browser.emptyNoVideosTitle")
                       }
                       message={
                         query().trim()
-                          ? `Nothing matched "${query().trim()}". Press Escape to clear the filter.`
-                          : "Navigate to another folder or change your video library root in Settings."
+                          ? t("browser.emptyNoMatchMessage", {
+                              query: query().trim(),
+                            })
+                          : t("browser.emptyNoVideosMessage")
                       }
-                      actionLabel={query().trim() ? "Clear filter" : "Refresh"}
+                      actionLabel={
+                        query().trim()
+                          ? t("common.clearFilter")
+                          : t("common.refresh")
+                      }
                       onAction={() => {
                         if (query().trim()) {
                           query.set("");
@@ -397,16 +407,16 @@ export function BrowserPage(props: BrowserPageProps) {
               {(err) => (
                 <SStateView
                   kind="error"
-                  title="Failed to load folder"
-                  message={err().message}
-                  actionLabel="Retry"
+                  title={t("browser.errorLoadTitle")}
+                  message={localizeAppError(err())}
+                  actionLabel={t("common.retry")}
                   onAction={() => void driveStore.refresh()}
                 />
               )}
             </If>
           }
         >
-          <SStateView kind="loading" title="Loading OneDrive library…" />
+          <SStateView kind="loading" title={t("browser.loadingLibrary")} />
         </If>
       </If>
     </View>

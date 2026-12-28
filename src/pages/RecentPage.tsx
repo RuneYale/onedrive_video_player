@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on View, Text, Scroll, Image, signal, computed, keymap, windowSize from nsh; depends on AlertDialog, Input from nsh/base; depends on Menu from nsh/desktop; depends on RecentPlayItem from ../models/playback; depends on playbackStore, desktopUiStore from ../stores/; depends on formatDuration, formatRelativeTime from ../utils/format; depends on palette, PLAYER_SURFACE, SRadii, SHair from ../theme/smartisan; depends on SGlyph, SControls from ../components/
+ * [INPUT]: depends on View, Text, Scroll, Image, signal, computed, keymap, windowSize from nsh; depends on AlertDialog, Input from nsh/base; depends on Menu from nsh/desktop; depends on formatRelativeTimeLocalized, t from ../i18n; depends on RecentPlayItem from ../models/playback; depends on playbackStore, desktopUiStore from ../stores/; depends on formatDuration from ../utils/format; depends on palette, PLAYER_SURFACE, SRadii, SHair from ../theme/smartisan; depends on SGlyph, SControls from ../components/
  * [OUTPUT]: exports RecentPage watch history card grid with inline filter, resume playback, and Clear all confirmation
  * [POS]: watch history tab in src/pages/, mounted inside DesktopShell
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -18,10 +18,11 @@ import {
 import type { ContextMenuEvent, InputRef } from "nsh";
 import { AlertDialog, Input } from "nsh/base";
 import { Menu } from "nsh/desktop";
+import { formatRelativeTimeLocalized, t } from "../i18n";
 import type { RecentPlayItem } from "../models/playback";
 import { desktopUiStore } from "../stores/desktopUiStore";
 import { playbackStore } from "../stores/playbackStore";
-import { formatDuration, formatRelativeTime } from "../utils/format";
+import { formatDuration } from "../utils/format";
 import { PLAYER_SURFACE, SHair, SRadii, palette } from "../theme/smartisan";
 import {
   SIconButton,
@@ -78,39 +79,38 @@ export function RecentPage(props: RecentPageProps) {
 
   async function confirmClearAll() {
     const res = await AlertDialog.show({
-      title: "Clear playback history?",
-      description:
-        "All saved resume positions and recent playback entries will be permanently removed.",
+      title: t("recent.clearAllConfirmTitle"),
+      description: t("recent.clearAllConfirmDesc"),
       actions: [
-        { id: "cancel", label: "Cancel", role: "cancel" },
-        { id: "clear", label: "Clear all", role: "destructive" },
+        { id: "cancel", label: t("common.cancel"), role: "cancel" },
+        { id: "clear", label: t("common.clearAll"), role: "destructive" },
       ],
     });
     if (res.action === "clear") {
       await playbackStore.clearAllProgress();
-      toastStore.show("Playback history cleared");
+      toastStore.show(t("recent.toastHistoryCleared"));
     }
   }
 
   function removeOne(item: RecentPlayItem) {
     void playbackStore.clearProgress(item.id);
-    toastStore.show("Removed from recent history");
+    toastStore.show(t("recent.toastRemoved"));
   }
 
   function showContextMenu(item: RecentPlayItem, e: ContextMenuEvent) {
     void Menu.popup(
       [
         {
-          label: "Resume playback",
+          label: t("browser.resumePlayback"),
           onSelect: () => props.onPlayRecent(item, false),
         },
         {
-          label: "Play from beginning",
+          label: t("browser.playFromBeginning"),
           onSelect: () => props.onPlayRecent(item, true),
         },
         { type: "separator" },
         {
-          label: "Remove from history",
+          label: t("recent.removeFromHistory"),
           onSelect: () => removeOne(item),
         },
       ],
@@ -143,7 +143,7 @@ export function RecentPage(props: RecentPageProps) {
               userSelect: "none",
             }}
           >
-            Recently played
+            {t("recent.title")}
           </Text>
           <View
             style={{
@@ -191,7 +191,7 @@ export function RecentPage(props: RecentPageProps) {
                 searchRef = node;
               }}
               value={query()}
-              placeholder="Filter history (Ctrl+F)"
+              placeholder={t("recent.filterPlaceholder")}
               onChange={(e) => query.set(e.value)}
               style={{
                 flex: 1,
@@ -207,7 +207,7 @@ export function RecentPage(props: RecentPageProps) {
             <If when={query().length > 0}>
               <View
                 role="button"
-                accessibilityLabel="Clear search"
+                accessibilityLabel={t("common.clearSearch")}
                 onPress={() => query.set("")}
                 style={{ cursor: "pointer", padding: 2 }}
               >
@@ -218,7 +218,7 @@ export function RecentPage(props: RecentPageProps) {
 
           <If when={playbackStore.recentItems().length > 0}>
             <SSecondaryButton
-              label="Clear all"
+              label={t("common.clearAll")}
               icon="trash"
               danger
               compact
@@ -236,14 +236,16 @@ export function RecentPage(props: RecentPageProps) {
             kind="empty"
             icon={query().trim() ? "search" : "history"}
             title={
-              query().trim() ? "No matching history" : "No recent playback yet"
+              query().trim()
+                ? t("recent.emptyNoMatchTitle")
+                : t("recent.emptyNoHistoryTitle")
             }
             message={
               query().trim()
-                ? `No recently played videos matched "${query().trim()}".`
-                : "Videos you watch will appear here with automatic resume positions."
+                ? t("recent.emptyNoMatchMessage", { query: query().trim() })
+                : t("recent.emptyNoHistoryMessage")
             }
-            actionLabel={query().trim() ? "Clear filter" : undefined}
+            actionLabel={query().trim() ? t("common.clearFilter") : undefined}
             onAction={query().trim() ? () => query.set("") : undefined}
           />
         }
@@ -416,11 +418,11 @@ export function RecentPage(props: RecentPageProps) {
                             userSelect: "none",
                           }}
                         >
-                          {formatRelativeTime(entry().updatedAt)}
+                          {formatRelativeTimeLocalized(entry().updatedAt)}
                         </Text>
                         <SIconButton
                           icon="trash"
-                          label="Remove from history"
+                          label={t("recent.removeFromHistory")}
                           size={26}
                           iconSize={13}
                           danger

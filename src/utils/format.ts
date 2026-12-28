@@ -1,9 +1,11 @@
 /**
- * [INPUT]: self-contained pure formatting helpers with no external dependencies
+ * [INPUT]: depends on LocaleCode from ../i18n/locale
  * [OUTPUT]: exports formatDuration, formatFileSize, and formatRelativeTime
- * [POS]: utils/ shared human-readable duration, byte-size, and relative timestamp formatters
+ * [POS]: utils/ shared human-readable duration, byte-size, and locale-aware relative timestamp formatters
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
+
+import type { LocaleCode } from "../i18n/locale.ts";
 
 // ============================================================================
 // Duration, File Size & Relative Time Formatters
@@ -47,24 +49,27 @@ export function formatFileSize(bytes?: number | null): string {
 
 /**
  * Formats an ISO-8601 timestamp (or `Date`) into `"just now"`, `"12m ago"`,
- * `"3h ago"`, `"5d ago"`, or `"M/D"` once 30 days or older.
+ * `"3h ago"`, `"5d ago"` (or Chinese equivalents when `locale === "zh-CN"`),
+ * or `"M/D"` once 30 days or older.
  */
 export function formatRelativeTime(
   iso: string | Date | null | undefined,
   nowMs: number = Date.now(),
+  locale: LocaleCode = "en",
 ): string {
   if (iso == null) return "";
   const dt = iso instanceof Date ? iso : new Date(iso);
   const ts = dt.getTime();
   if (!Number.isFinite(ts)) return "";
 
+  const isZh = locale === "zh-CN";
   const diffMs = Math.max(0, nowMs - ts);
   const minutes = Math.floor(diffMs / 60_000);
-  if (minutes < 1) return "just now";
+  if (minutes < 1) return isZh ? "刚刚" : "just now";
   const hours = Math.floor(diffMs / 3_600_000);
-  if (hours < 1) return `${minutes}m ago`;
+  if (hours < 1) return isZh ? `${minutes} 分钟前` : `${minutes}m ago`;
   const days = Math.floor(diffMs / 86_400_000);
-  if (days < 1) return `${hours}h ago`;
-  if (days < 30) return `${days}d ago`;
+  if (days < 1) return isZh ? `${hours} 小时前` : `${hours}h ago`;
+  if (days < 30) return isZh ? `${days} 天前` : `${days}d ago`;
   return `${dt.getMonth() + 1}/${dt.getDate()}`;
 }
