@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on Text from nsh; depends on GLYPH_FONT_FAMILY, SGlyphs, SGlyphName, and palette from ../theme/
+ * [INPUT]: depends on Text, View, StyleProp, TextStyle from nsh; depends on GLYPH_FONT_FAMILY, SGlyphs, SGlyphName, and palette from ../theme/
  * [OUTPUT]: exports SGlyph icon component
  * [POS]: sole vector-glyph renderer in src/components/, used across navigation, toolbars, cards, and player controls
  * [PROTOCOL]: Update this header on change, then check GEMINI.md

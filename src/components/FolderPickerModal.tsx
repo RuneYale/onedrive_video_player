@@ -399,7 +399,7 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <SSecondaryButton label="Cancel" compact onPress={props.onClose} />
             <SPrimaryButton
-              label={`Use "${currentCrumb().name}"`}
+              label="Use this folder"
               icon="check"
               compact
               onPress={confirmCurrent}

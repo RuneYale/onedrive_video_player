@@ -1,4 +1,4 @@
-/**
+/*!
  * [INPUT]: depends on libloading and crate::dll_loader::load_library_path
  * [OUTPUT]: exports EGL/ANGLE constants, EglGlesProcs dynamic symbol table, and mpv_get_proc_address trampoline
  * [POS]: dynamic EGL/ANGLE/GLESv2 FFI binding layer used by angle_dcomp inside ext/odvp-native
@@ -158,15 +158,17 @@ impl EglGlesProcs {
                 log::error!("{msg}");
                 return Err(msg);
             }
-            let egl_create_device_angle: EglCreateDeviceAngleFn =
-                std::mem::transmute(create_dev_raw);
+            let egl_create_device_angle =
+                std::mem::transmute::<*const c_void, EglCreateDeviceAngleFn>(create_dev_raw);
 
             let release_dev_raw = (egl_get_proc_address)(c"eglReleaseDeviceANGLE".as_ptr());
             let egl_release_device_angle: Option<EglReleaseDeviceAngleFn> =
                 if release_dev_raw.is_null() {
                     None
                 } else {
-                    Some(std::mem::transmute(release_dev_raw))
+                    Some(std::mem::transmute::<*const c_void, EglReleaseDeviceAngleFn>(
+                        release_dev_raw,
+                    ))
                 };
 
             let get_plat_raw = (egl_get_proc_address)(c"eglGetPlatformDisplayEXT".as_ptr());
@@ -178,8 +180,8 @@ impl EglGlesProcs {
                 log::error!("{msg}");
                 return Err(msg);
             }
-            let egl_get_platform_display_ext: EglGetPlatformDisplayExtFn =
-                std::mem::transmute(get_plat_raw);
+            let egl_get_platform_display_ext =
+                std::mem::transmute::<*const c_void, EglGetPlatformDisplayExtFn>(get_plat_raw);
 
             let gl_flush = *gles_lib.get::<GlFlushFn>(b"glFlush\0").map_err(|e| {
                 format!(

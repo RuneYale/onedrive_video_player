@@ -1,5 +1,5 @@
 # src/config/
-> L2 | Parent: ../../GEMINI.md
+> L2 | Parent: ../GEMINI.md
 
 Member list
 app.ts: Centralized application identity metadata (`AppInfo`), defines `name`, `shortName`, `version`, and `engine`

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on View, Text from nsh; depends on Slider from nsh/base; depends on DriveItem from ../models/drive; depends on AudioChoice, SubtitleChoice, SubtitleChoiceGroups from ../models/subtitle; depends on formatDuration from ../utils/format; depends on palette, SRadii, SHair from ../theme/smartisan; depends on SGlyph, SIconButton, SPrimaryButton, SSecondaryButton from ../components/; depends on PlayerSeekBar, PlayerPlaylistDrawer, PLAYLIST_DRAWER_WIDTH, PlayerSpeedPopover, PlayerTrackPopover, PLAYBACK_RATES from ./
+ * [INPUT]: depends on View, Text from nsh; depends on Slider from nsh/base; depends on DriveItem from ../models/drive; depends on AudioChoice, SubtitleChoice, SubtitleChoiceGroups from ../models/subtitle; depends on formatDuration from ../utils/format; depends on SGlyphName from ../theme/glyphs; depends on palette, SRadii, SHair from ../theme/smartisan; depends on SGlyph, SIconButton, SPrimaryButton, SSecondaryButton from ../components/; depends on PlayerSeekBar, PlayerPlaylistDrawer, PLAYLIST_DRAWER_WIDTH, PlayerSpeedPopover, PlayerTrackPopover, PLAYBACK_RATES from ./
  * [OUTPUT]: exports PlayerOverlays, PLAYBACK_RATES, and HudFeedback type
  * [POS]: gradient-only (no backdropFilter) player chrome composing PlayerSeekBar, PlayerTrackPopovers, center HUD/error, and PlayerPlaylistDrawer
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -70,6 +70,7 @@ export interface PlayerOverlaysProps {
   onSpeedOpenChange: (open: boolean) => void;
   onTracksOpenChange: (open: boolean) => void;
   onHoverBarChange: (hovering: boolean) => void;
+  onScrubbingChange?: (scrubbing: boolean) => void;
   onBack: () => void;
   onRetry: () => void;
   onTogglePlay: () => void;
@@ -381,7 +382,7 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
                   compact
                   onPress={props.onRetry}
                 />
-                <SSecondaryButton label="Back" compact onPress={props.onBack} />
+                <SSecondaryButton label="Back" compact dark onPress={props.onBack} />
               </View>
             </View>
           </View>
@@ -412,6 +413,7 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
             duration={props.duration}
             buffered={props.buffered}
             onSeek={props.onSeek}
+            onScrubbingChange={props.onScrubbingChange}
           />
 
           <View

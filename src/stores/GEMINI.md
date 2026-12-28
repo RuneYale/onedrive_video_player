@@ -1,8 +1,8 @@
 # src/stores/
-> L2 | Parent: ../../GEMINI.md
+> L2 | Parent: ../GEMINI.md
 
 Member list
-authStore.ts: NSH signal-backed OAuth lifecycle store (`phase`, `tokens`, `profile`, `deviceCode`, `error`) with generation-guarded device-code polling and session-expiry drop handling
+authStore.ts: NSH signal-backed OAuth lifecycle store (`phase`, `tokens`, `profile`, `deviceCode`, `error`) with generation-guarded device-code polling, silent refresh sync, session-expiry drop handling, and cross-store reset hook
 desktopUiStore.ts: Persistent desktop browser UI preferences (`odvp_desktop_ui`: `viewMode`, `sortField`, `sortAscending`, `sidebarCollapsed`)
 driveStore.ts: OneDrive directory navigation stack (`DriveSnapshot[]`) with 30-folder LRU cache (`openRoot`, `openFolder`, `goBack`, `jumpTo`, `refresh`, `listFolderOnce`)
 folderStore.ts: Persistent selected library root folder (`odvp_selected_folder`)

@@ -143,7 +143,7 @@ function SubtitlePreviewStage(props: { height?: number }) {
               color: argbHexToCss(style().color),
               textAlign: "center",
               textShadow: buildOutlineShadows(style()),
-              numberOfLines: 2,
+              numberOfLines: 3,
               textOverflow: "ellipsis",
               userSelect: "none",
             }}
@@ -326,8 +326,14 @@ function ColorSwatchRow(props: {
   label: string;
   value: string;
   divider?: boolean;
+  allowTransparent?: boolean;
   onSelect: (color: string) => void;
 }) {
+  const presets = () =>
+    props.allowTransparent === false
+      ? SUBTITLE_COLOR_PRESETS.filter((hex) => !isFullyTransparentArgb(hex))
+      : SUBTITLE_COLOR_PRESETS;
+
   return (
     <View
       style={{
@@ -355,7 +361,7 @@ function ColorSwatchRow(props: {
           gap: 10,
         }}
       >
-        <Each of={SUBTITLE_COLOR_PRESETS} key={(hex) => hex}>
+        <Each of={presets()} key={(hex) => hex}>
           {(hex) => {
             const selected = () =>
               normalizeColorKey(hex()) === normalizeColorKey(props.value);
@@ -471,6 +477,7 @@ function ControlsStack() {
         <ColorSwatchRow
           label="Text color"
           value={style().color}
+          allowTransparent={false}
           onSelect={(color) => patch({ color })}
         />
       </SCardSection>
@@ -584,6 +591,7 @@ export function SubtitleStyleStudio(props: SubtitleStyleStudioProps) {
 
 export interface SubtitleStyleDialogProps {
   open: boolean;
+  closeOnEscape?: boolean;
   onClose: () => void;
 }
 
@@ -592,7 +600,7 @@ export function SubtitleStyleDialog(props: SubtitleStyleDialogProps) {
     <Dialog
       open={props.open}
       animation="fade"
-      closeOnEscape
+      closeOnEscape={props.closeOnEscape ?? true}
       closeOnBackdropPress
       accessibilityLabel="Subtitle appearance"
       onOpenChange={(e) => {

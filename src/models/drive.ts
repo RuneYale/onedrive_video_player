@@ -124,11 +124,63 @@ export function getBaseName(name: string): string {
 // Sorting & Graph JSON Mapping
 // ============================================================================
 
-function compareStringsCaseInsensitive(a: string, b: string): number {
+function isAsciiDigit(code: number): boolean {
+  return code >= 48 && code <= 57;
+}
+
+/**
+ * Case-insensitive natural comparator so episode filenames like `"Ep2.mp4"`
+ * sort before `"Ep10.mp4"`. Equal numeric values break ties by shorter digit
+ * run (e.g. `"1"` before `"01"`).
+ */
+function compareStringsNatural(a: string, b: string): number {
   const al = a.toLowerCase();
   const bl = b.toLowerCase();
-  if (al < bl) return -1;
-  if (al > bl) return 1;
+  let ia = 0;
+  let ib = 0;
+
+  while (ia < al.length && ib < bl.length) {
+    const ca = al.charCodeAt(ia);
+    const cb = bl.charCodeAt(ib);
+
+    if (isAsciiDigit(ca) && isAsciiDigit(cb)) {
+      let ea = ia;
+      while (ea < al.length && isAsciiDigit(al.charCodeAt(ea))) ea++;
+      let eb = ib;
+      while (eb < bl.length && isAsciiDigit(bl.charCodeAt(eb))) eb++;
+
+      // Trim leading zeros before comparing numeric magnitude (handles arbitrary lengths).
+      let za = ia;
+      while (za < ea - 1 && al.charCodeAt(za) === 48) za++;
+      let zb = ib;
+      while (zb < eb - 1 && bl.charCodeAt(zb) === 48) zb++;
+
+      const lenA = ea - za;
+      const lenB = eb - zb;
+      if (lenA !== lenB) return lenA < lenB ? -1 : 1;
+
+      for (let k = 0; k < lenA; k++) {
+        const da = al.charCodeAt(za + k);
+        const db = bl.charCodeAt(zb + k);
+        if (da !== db) return da < db ? -1 : 1;
+      }
+
+      // Numerically equal (e.g. "01" vs "1"): shorter token first.
+      const rawLenA = ea - ia;
+      const rawLenB = eb - ib;
+      if (rawLenA !== rawLenB) return rawLenA < rawLenB ? -1 : 1;
+
+      ia = ea;
+      ib = eb;
+      continue;
+    }
+
+    if (ca !== cb) return ca < cb ? -1 : 1;
+    ia++;
+    ib++;
+  }
+
+  if (al.length !== bl.length) return al.length < bl.length ? -1 : 1;
   return 0;
 }
 
@@ -140,7 +192,8 @@ function parseTimestampMs(iso?: string): number {
 
 /**
  * Returns a new array sorted with folders always before files.
- * Within each group, ties on `size` or `modified` fall back to lower-case name.
+ * Within each group, ties on `size` or `modified` fall back to natural
+ * case-insensitive name order.
  */
 export function sortDriveItems(
   items: readonly DriveItem[],
@@ -152,7 +205,7 @@ export function sortDriveItems(
     if (a.isFolder !== b.isFolder) {
       return a.isFolder ? -1 : 1;
     }
-    const nameCmp = compareStringsCaseInsensitive(a.name, b.name);
+    const nameCmp = compareStringsNatural(a.name, b.name);
     let raw: number;
     if (field === "name") {
       raw = nameCmp;

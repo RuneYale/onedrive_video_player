@@ -27,25 +27,30 @@ interface OdvpNativeModule {
 // Lazy Native Module Loader
 // ============================================================================
 
-const NATIVE_MODULE_SPECIFIER: string = "odvp-native";
-
-let cachedModulePromise: Promise<OdvpNativeModule | null> | null = null;
+let cachedModule: OdvpNativeModule | null = null;
+let inflightLoad: Promise<OdvpNativeModule | null> | null = null;
 let warnedUnavailable = false;
 
 async function loadOdvpNative(): Promise<OdvpNativeModule | null> {
-  if (cachedModulePromise) return cachedModulePromise;
-  cachedModulePromise = (async () => {
+  if (cachedModule) return cachedModule;
+  if (inflightLoad) return inflightLoad;
+
+  inflightLoad = (async () => {
     try {
-      const mod = (await import(NATIVE_MODULE_SPECIFIER)) as unknown;
+      const mod = (await import("odvp-native")) as unknown;
       if (mod && typeof mod === "object") {
-        return mod as OdvpNativeModule;
+        cachedModule = mod as OdvpNativeModule;
+        return cachedModule;
       }
       return null;
     } catch {
       return null;
+    } finally {
+      inflightLoad = null;
     }
   })();
-  return cachedModulePromise;
+
+  return inflightLoad;
 }
 
 /**

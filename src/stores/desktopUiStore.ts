@@ -91,13 +91,18 @@ export function createDesktopUiStore(
   const sidebarCollapsed = computed(() => state().sidebarCollapsed);
 
   let mutationGen = 0;
+  let writeQueue: Promise<void> = Promise.resolve();
 
-  async function persist(next: DesktopUiState): Promise<void> {
-    try {
-      await storage.setItem(DESKTOP_UI_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Persistence failure never blocks in-memory preference toggles.
-    }
+  function persist(next: DesktopUiState): Promise<void> {
+    const op = writeQueue.then(async () => {
+      try {
+        await storage.setItem(DESKTOP_UI_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Persistence failure never blocks in-memory preference toggles.
+      }
+    });
+    writeQueue = op;
+    return op;
   }
 
   async function load(): Promise<DesktopUiState> {

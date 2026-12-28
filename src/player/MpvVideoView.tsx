@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on View, nativeComponent from nsh; depends on NativeComponentRef, StyleProp, ViewStyle from nsh; depends on MpvTrack, SubtitleStyle from ../models/subtitle; depends on PLAYER_SURFACE from ../theme/smartisan
- * [OUTPUT]: exports MpvVideoView component, MpvVideoCommands typed command helper, and native event payload types
+ * [OUTPUT]: exports MpvVideoView component, createMpvCommands typed command helper, and native event payload types
  * [POS]: native libmpv surface wrapper in src/player/, mounted exclusively by PlayerPage with #0B0B0F anti-flash backing
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */

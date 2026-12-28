@@ -165,13 +165,15 @@ export function SPrimaryButton(props: SButtonProps) {
 export interface SSecondaryButtonProps extends SButtonProps {
   danger?: boolean;
   active?: boolean;
+  dark?: boolean;
 }
 
 export function SSecondaryButton(props: SSecondaryButtonProps) {
   const isDisabled = () => Boolean(props.disabled || props.loading);
   const fgColor = () => {
     if (props.danger) return palette().red;
-    if (props.active) return palette().accentText;
+    if (props.active) return props.dark ? "#FFFFFF" : palette().accentText;
+    if (props.dark) return "rgba(255, 255, 255, 0.90)";
     return palette().title;
   };
 
@@ -192,29 +194,52 @@ export function SSecondaryButton(props: SSecondaryButtonProps) {
           height: props.compact ? 30 : 36,
           paddingHorizontal: props.compact ? 11 : 15,
           borderRadius: SRadii.sm,
-          backgroundColor: props.active ? palette().accentTint : palette().card,
-          backgroundImage: props.active ? undefined : palette().secondaryGradient,
+          backgroundColor: props.dark
+            ? props.active
+              ? "rgba(91, 135, 235, 0.28)"
+              : "rgba(255, 255, 255, 0.10)"
+            : props.active
+              ? palette().accentTint
+              : palette().card,
+          backgroundImage:
+            props.active || props.dark ? undefined : palette().secondaryGradient,
           borderWidth: SHair.base,
-          borderColor: props.active
-            ? palette().accent
-            : props.danger
-              ? palette().red
-              : palette().borderButton,
-          boxShadow: palette().buttonShadow,
+          borderColor: props.dark
+            ? props.active
+              ? palette().accent
+              : "rgba(255, 255, 255, 0.18)"
+            : props.active
+              ? palette().accent
+              : props.danger
+                ? palette().red
+                : palette().borderButton,
+          boxShadow: props.dark ? undefined : palette().buttonShadow,
           cursor: isDisabled() ? "not-allowed" : "pointer",
           ...(props.fullWidth ? { width: "100%" } : {}),
         },
         props.style,
       ]}
       hoverStyle={{
-        backgroundColor: props.danger
-          ? palette().redTint
-          : props.active
-            ? palette().accentTintStrong
-            : palette().cardHover,
+        backgroundColor: props.dark
+          ? "rgba(255, 255, 255, 0.18)"
+          : props.danger
+            ? palette().redTint
+            : props.active
+              ? palette().accentTintStrong
+              : palette().knobHoverBottom,
+        backgroundImage:
+          props.dark || props.danger || props.active
+            ? "none"
+            : `linear-gradient(180deg, ${palette().knobHoverTop} 0%, ${palette().knobHoverBottom} 100%)`,
       }}
       activeStyle={{
-        backgroundColor: palette().cardPressed,
+        backgroundColor: props.dark
+          ? "rgba(255, 255, 255, 0.24)"
+          : palette().knobPressedTop,
+        backgroundImage:
+          props.dark || props.danger || props.active
+            ? "none"
+            : `linear-gradient(180deg, ${palette().knobPressedTop} 0%, ${palette().knobPressedBottom} 100%)`,
       }}
       disabledStyle={{
         opacity: 0.45,

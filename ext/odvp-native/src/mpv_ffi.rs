@@ -1,7 +1,7 @@
 /*!
  * [INPUT]: depends on libloading and crate::dll_loader::load_library_path
  * [OUTPUT]: exports libmpv 2.x ABI constants, #[repr(C)] structs, MpvLib dynamic symbol table, MpvClient, and MpvWakeup
- * [POS]: low-level dynamic FFI binding layer for libmpv-2.dll used by angle_dcomp and mpv_component inside ext/odvp-native
+ * [POS]: low-level dynamic FFI binding layer for libmpv-2.dll used by angle_dcomp and mpv_worker inside ext/odvp-native
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
@@ -199,15 +199,6 @@ impl MpvLib {
     pub(crate) fn load(path: &Path) -> Result<Arc<Self>, String> {
         let lib = load_library_path(path)?;
         unsafe {
-            let resolve = |sym: &[u8]| -> Result<*const c_void, String> {
-                lib.get::<*const c_void>(sym)
-                    .map(|s| *s)
-                    .map_err(|e| {
-                        let name = String::from_utf8_lossy(sym);
-                        format!("Missing symbol `{}` in '{}': {e}", name.trim_end_matches('\0'), path.display())
-                    })
-            };
-
             macro_rules! load_fn {
                 ($sym:literal, $ty:ty) => {{
                     let sym = lib.get::<$ty>($sym).map_err(|e| {
@@ -222,7 +213,6 @@ impl MpvLib {
                 }};
             }
 
-            let _ = resolve;
             let table = Self {
                 mpv_create: load_fn!(b"mpv_create\0", MpvCreateFn),
                 mpv_initialize: load_fn!(b"mpv_initialize\0", MpvInitializeFn),
@@ -291,10 +281,12 @@ struct RawHandle(*mut MpvHandle);
 // SAFETY: Only used with `mpv_wakeup`, which libmpv documents as thread-safe; cleared before destroy.
 unsafe impl Send for RawHandle {}
 
+type WakeupSlot = Option<(Arc<MpvLib>, RawHandle)>;
+
 /// Safe cross-thread wakeup handle for an active [`MpvClient`].
 #[derive(Clone)]
 pub(crate) struct MpvWakeup {
-    inner: Arc<Mutex<Option<(Arc<MpvLib>, RawHandle)>>>,
+    inner: Arc<Mutex<WakeupSlot>>,
 }
 
 impl MpvWakeup {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: self-contained playback resume, recent-play, and library root folder types
- * [OUTPUT]: exports PlaybackProgressEntry, RecentPlayItem, SelectedFolder, getProgressFraction, and isPlaybackFinished
+ * [OUTPUT]: exports PlaybackProgressEntry, RecentPlayItem, SelectedFolder, PLAYBACK_FINISHED_THRESHOLD, PLAYBACK_MIN_SAVE_SECONDS, getProgressFraction, and isPlaybackFinished
  * [POS]: models/ watch-progress and selected library root domain primitives shared by persistence services and stores
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */

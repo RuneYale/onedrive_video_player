@@ -47,6 +47,7 @@ const SORT_OPTIONS: readonly { value: SortField; label: string }[] = [
 ];
 
 export interface BrowserPageProps {
+  modalOpen?: boolean;
   onPlayVideo: (
     video: DriveItem,
     playlist: DriveItem[],
@@ -60,10 +61,18 @@ export function BrowserPage(props: BrowserPageProps) {
   const query = signal("");
   let searchRef: InputRef | null = null;
 
-  keymap.bind("mod+f", () => searchRef?.focus(), { when: "always" });
+  keymap.bind(
+    "mod+f",
+    () => {
+      if (props.modalOpen) return;
+      searchRef?.focus();
+    },
+    { when: "always" },
+  );
   keymap.bind(
     "escape",
     () => {
+      if (props.modalOpen) return;
       if (query().length > 0) {
         query.set("");
         searchRef?.blur();
@@ -144,8 +153,8 @@ export function BrowserPage(props: BrowserPageProps) {
         style={{
           flexDirection: "row",
           alignItems: "center",
-          gap: 10,
-          paddingHorizontal: 18,
+          gap: 8,
+          paddingHorizontal: 14,
           paddingVertical: 11,
           backgroundColor: palette().card,
           borderBottomWidth: SHair.base,
@@ -163,7 +172,7 @@ export function BrowserPage(props: BrowserPageProps) {
         <Scroll
           horizontal
           scrollbar={false}
-          style={{ flex: 1, minWidth: 120, height: 30 }}
+          style={{ flex: 1, minWidth: 80, height: 30 }}
           contentStyle={{
             flexDirection: "row",
             alignItems: "center",
@@ -215,7 +224,9 @@ export function BrowserPage(props: BrowserPageProps) {
         {/* Inline Search */}
         <View
           style={{
-            width: 210,
+            width: 190,
+            minWidth: 110,
+            flexShrink: 1,
             height: 30,
             flexDirection: "row",
             alignItems: "center",
@@ -225,7 +236,6 @@ export function BrowserPage(props: BrowserPageProps) {
             backgroundColor: palette().page,
             borderWidth: SHair.base,
             borderColor: palette().border,
-            flexShrink: 0,
           }}
         >
           <SGlyph name="search" size={13} color={palette().icon} />

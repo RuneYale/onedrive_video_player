@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on PlaybackProgressEntry, PLAYBACK_MIN_SAVE_SECONDS, and isPlaybackFinished from ../models/playback; depends on KeyValueStorage and nshStorageAdapter from ./storageAdapter
- * [OUTPUT]: exports PLAYBACK_PROGRESS_STORAGE_KEY, PlaybackProgressMetadata, PlaybackProgressService class, and singleton playbackProgressService
+ * [OUTPUT]: exports PLAYBACK_PROGRESS_STORAGE_KEY, PLAYBACK_PROGRESS_SCHEMA_VERSION, PLAYBACK_PROGRESS_MAX_ENTRIES, PlaybackProgressMetadata, PlaybackProgressService class, and singleton playbackProgressService
  * [POS]: services/ serialized watch-progress store (`odvp_playback_progress`, v1 envelope, 200-entry LRU eviction, >=95% auto-clear, <=3s skip)
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
@@ -149,6 +149,7 @@ export class PlaybackProgressService {
     return this.enqueue(async () => {
       const entries = await this.readAllUnlocked();
       const existing = entries[itemId];
+      const size = metadata?.size ?? existing?.size;
       const next: PlaybackProgressEntry = {
         position: positionSeconds,
         duration: safeDuration,
@@ -159,9 +160,7 @@ export class PlaybackProgressService {
         ...(metadata?.thumbnailUrl ?? existing?.thumbnailUrl
           ? { thumbnailUrl: metadata?.thumbnailUrl ?? existing?.thumbnailUrl }
           : {}),
-        ...(metadata?.size ?? existing?.size !== undefined
-          ? { size: metadata?.size ?? existing?.size }
-          : {}),
+        ...(size !== undefined ? { size } : {}),
         ...(metadata?.parentId ?? existing?.parentId
           ? { parentId: metadata?.parentId ?? existing?.parentId }
           : {}),

@@ -1,4 +1,4 @@
-/**
+/*!
  * [INPUT]: depends on nsh_platform_windows (NativeComponent, ComponentContext, Components, Placement, DirectComposition), serde_json, and crate::mpv_worker
  * [OUTPUT]: exports MPV_VIDEO_COMPONENT_NAME ("com.odvp.mpv_video") and register_windows_components()
  * [POS]: DirectComposition NativeComponent UI-thread adapter bridging TSX props/commands and visual placement to mpv_worker inside ext/odvp-native
@@ -58,10 +58,17 @@ mod win {
             let shared = Arc::new(SharedState::new());
             let (tx, rx) = mpsc::channel();
             let worker_shared = Arc::clone(&shared);
-            let worker = thread::Builder::new()
+            let worker = match thread::Builder::new()
                 .name("odvp-mpv-render".to_owned())
                 .spawn(move || run_worker(worker_shared, rx, ctx))
-                .ok();
+            {
+                Ok(handle) => Some(handle),
+                Err(err) => {
+                    log::error!("odvp-native: failed to spawn render worker thread: {err}");
+                    shared.publish_failure();
+                    None
+                }
+            };
             Self {
                 shared,
                 tx,
@@ -130,7 +137,7 @@ mod win {
             };
 
             // Bind initial swap chain lazily or rebind after DXGI_ERROR_DEVICE_REMOVED.
-            if let Some((swap_chain, generation)) = self.shared.try_current_swap()
+            if let Some((swap_chain, generation)) = self.shared.current_swap()
                 && generation != host.bound_swap_gen
             {
                 unsafe {
@@ -235,8 +242,10 @@ mod win {
                     let url = args
                         .get("url")
                         .and_then(JsonValue::as_str)
-                        .or_else(|| args.as_str());
-                    if let Some(url) = url.filter(|s| !s.is_empty()) {
+                        .or_else(|| args.as_str())
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty());
+                    if let Some(url) = url {
                         let start_seconds = args.get("startSeconds").and_then(JsonValue::as_f64);
                         let paused = args.get("paused").and_then(JsonValue::as_bool);
                         self.last_src = Some(url.to_owned());
@@ -303,7 +312,12 @@ mod win {
                     }
                 }
                 "loadExternalSubtitle" => {
-                    if let Some(url) = args.get("url").and_then(JsonValue::as_str) {
+                    if let Some(url) = args
+                        .get("url")
+                        .and_then(JsonValue::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
                         let title = args
                             .get("title")
                             .and_then(JsonValue::as_str)
@@ -357,10 +371,11 @@ mod win {
     fn extract_track_id(args: &JsonValue) -> Option<String> {
         let target = args.get("id").unwrap_or(args);
         if let Some(s) = target.as_str() {
-            Some(s.to_owned())
+            let trimmed = s.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_owned())
         } else if let Some(n) = target.as_i64() {
             Some(n.to_string())
-        } else if target.is_null() {
+        } else if target.is_null() || target.as_bool() == Some(false) {
             Some("no".to_owned())
         } else {
             None

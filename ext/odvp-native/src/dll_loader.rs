@@ -1,5 +1,5 @@
-/**
- * [INPUT]: depends on nsh_core::prelude::module, serde, serde_json, and libloading
+/*!
+ * [INPUT]: depends on nsh_core::prelude::module, serde, serde_json, log, and libloading
  * [OUTPUT]: exports #[module] MpvRuntime::probe() and internal NativeDllPaths / load_library_path helpers
  * [POS]: dynamic DLL discovery and loading layer for libmpv-2.dll, libEGL.dll, and libGLESv2.dll inside ext/odvp-native
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -161,10 +161,37 @@ fn probe_in_dirs(dirs: &[PathBuf]) -> NativeDllPaths {
             .map(|dir| dir.join(file_name))
             .find(|candidate| candidate.is_file())
     };
+    let mpv_path = find(MPV_DLL);
+
+    // Prefer a single directory containing both ANGLE DLLs to prevent ABI mismatches
+    // from mixing e.g. a bundled libEGL.dll with a system PATH libGLESv2.dll.
+    let colocated_angle = dirs.iter().find_map(|dir| {
+        let egl = dir.join(EGL_DLL);
+        let gles = dir.join(GLES_DLL);
+        (egl.is_file() && gles.is_file()).then_some((egl, gles))
+    });
+    let (egl_path, gles_path) = match colocated_angle {
+        Some((egl, gles)) => (Some(egl), Some(gles)),
+        None => {
+            let egl = find(EGL_DLL);
+            let gles = find(GLES_DLL);
+            if let (Some(e), Some(g)) = (&egl, &gles)
+                && e.parent() != g.parent()
+            {
+                log::warn!(
+                    "odvp-native: ANGLE DLLs resolved from different directories ('{}' vs '{}'); ABI mismatch possible",
+                    e.display(),
+                    g.display()
+                );
+            }
+            (egl, gles)
+        }
+    };
+
     NativeDllPaths {
-        mpv_path: find(MPV_DLL),
-        egl_path: find(EGL_DLL),
-        gles_path: find(GLES_DLL),
+        mpv_path,
+        egl_path,
+        gles_path,
     }
 }
 
@@ -175,11 +202,14 @@ pub(crate) fn load_library_path(path: &Path) -> Result<Library, String> {
     #[cfg(target_os = "windows")]
     {
         use libloading::os::windows::{Library as WinLibrary, LOAD_WITH_ALTERED_SEARCH_PATH};
-        // SAFETY: Loading a native DLL specified by our verified search path.
-        let loaded = unsafe { WinLibrary::load_with_flags(path, LOAD_WITH_ALTERED_SEARCH_PATH) }
-            .map(Library::from)
-            .or_else(|_| unsafe { Library::new(path) });
-        loaded.map_err(|err| format!("Failed to load '{}': {err}", path.display()))
+        // MSDN specifies LOAD_WITH_ALTERED_SEARCH_PATH is undefined for relative paths.
+        let abs_path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        // SAFETY: Loading a native DLL specified by our verified absolute search path.
+        let loaded =
+            unsafe { WinLibrary::load_with_flags(&abs_path, LOAD_WITH_ALTERED_SEARCH_PATH) }
+                .map(Library::from)
+                .or_else(|_| unsafe { Library::new(&abs_path) });
+        loaded.map_err(|err| format!("Failed to load '{}': {err}", abs_path.display()))
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -200,9 +230,18 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let dir = env::temp_dir().join(format!("odvp_dll_loader_{label}_{nanos}"));
-        fs::create_dir_all(&dir).expect("create temp dir");
-        dir
+        let name = format!("odvp_dll_loader_{label}_{nanos}");
+        // Prefer Cargo's target directory so tests still pass when OS %TEMP% is restricted.
+        let base = env::var_os("CARGO_TARGET_TMPDIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/tmp"));
+        let dir = base.join(&name);
+        if fs::create_dir_all(&dir).is_ok() {
+            return dir;
+        }
+        let fallback = env::temp_dir().join(&name);
+        fs::create_dir_all(&fallback).expect("create temp dir");
+        fallback
     }
 
     #[test]
@@ -221,11 +260,13 @@ mod tests {
         // Put libmpv-2.dll in exe and ws_release; exe must win.
         fs::write(exe_dir.join(MPV_DLL), b"exe").unwrap();
         fs::write(ws_release.join(MPV_DLL), b"ws").unwrap();
-        // Put libEGL.dll in env and path; env must win.
+        // Put lone libEGL.dll in env, and a co-located ANGLE pair in ws_release + path;
+        // co-located pair in ws_release must win over split env+path.
         fs::write(env_dir.join(EGL_DLL), b"env").unwrap();
-        fs::write(path_dir.join(EGL_DLL), b"path").unwrap();
-        // Put libGLESv2.dll only in ws_release; ancestor traversal must find it.
+        fs::write(ws_release.join(EGL_DLL), b"ws").unwrap();
         fs::write(ws_release.join(GLES_DLL), b"ws").unwrap();
+        fs::write(path_dir.join(EGL_DLL), b"path").unwrap();
+        fs::write(path_dir.join(GLES_DLL), b"path").unwrap();
 
         let dirs = build_search_dirs(
             Some(exe_dir.clone()),
@@ -236,7 +277,7 @@ mod tests {
         let found = probe_in_dirs(&dirs);
         assert!(found.is_complete());
         assert_eq!(found.mpv_path, Some(exe_dir.join(MPV_DLL)));
-        assert_eq!(found.egl_path, Some(env_dir.join(EGL_DLL)));
+        assert_eq!(found.egl_path, Some(ws_release.join(EGL_DLL)));
         assert_eq!(found.gles_path, Some(ws_release.join(GLES_DLL)));
 
         let _ = fs::remove_dir_all(root);

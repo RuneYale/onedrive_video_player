@@ -1,4 +1,4 @@
-/**
+/*!
  * [INPUT]: depends on nsh_platform_windows::windows (D3D11/DXGI), crate::egl_ffi, and crate::mpv_ffi
  * [OUTPUT]: exports AngleDcompPipeline, SendSwapChain, and RenderError for Plan B zero-copy DirectComposition + ANGLE EGL + libmpv rendering
  * [POS]: GPU zero-copy presentation pipeline inside ext/odvp-native connecting libmpv OpenGL ES output to a DXGI composition swap chain
@@ -186,7 +186,7 @@ impl AngleDcompPipeline {
                         (procs.egl_terminate)(egl_display);
                     }
                     procs.release_device(egl_device);
-                    return Err(err);
+                    return Err(err.to_string());
                 }
             };
 
@@ -218,6 +218,10 @@ impl AngleDcompPipeline {
 
     pub(crate) fn size(&self) -> (u32, u32) {
         (self.width, self.height)
+    }
+
+    pub(crate) fn has_surface(&self) -> bool {
+        self.egl_surface != EGL_NO_SURFACE && self.render_tex.is_some()
     }
 
     #[allow(dead_code)]
@@ -306,8 +310,9 @@ impl AngleDcompPipeline {
             self.egl_surface = EGL_NO_SURFACE;
         }
         self.render_tex = None;
+        // Flush pending D3D11 commands without calling ClearState(): ANGLE caches
+        // immediate-context bindings on this shared ID3D11DeviceContext.
         unsafe {
-            self.d3d_ctx.ClearState();
             self.d3d_ctx.Flush();
         }
 
@@ -336,8 +341,7 @@ impl AngleDcompPipeline {
             self.egl_config,
             width,
             height,
-        )
-        .map_err(RenderError::Other)?;
+        )?;
 
         self.render_tex = Some(tex);
         self.egl_surface = surface;
@@ -398,7 +402,6 @@ impl AngleDcompPipeline {
 
         unsafe {
             (self.procs.gl_flush)();
-            (mpv.lib().mpv_render_context_report_swap)(render_ctx);
         }
 
         let Some(ref render_tex) = self.render_tex else {
@@ -427,7 +430,12 @@ impl AngleDcompPipeline {
             )));
         }
         hr.ok()
-            .map_err(|e| RenderError::Other(format!("IDXGISwapChain1::Present failed: {e}")))
+            .map_err(|e| RenderError::Other(format!("IDXGISwapChain1::Present failed: {e}")))?;
+
+        unsafe {
+            (mpv.lib().mpv_render_context_report_swap)(render_ctx);
+        }
+        Ok(())
     }
 }
 
@@ -598,7 +606,7 @@ fn create_render_surface(
     config: EglConfig,
     width: u32,
     height: u32,
-) -> Result<(ID3D11Texture2D, EglSurface), String> {
+) -> Result<(ID3D11Texture2D, EglSurface), RenderError> {
     let desc = D3D11_TEXTURE2D_DESC {
         Width: width.max(1),
         Height: height.max(1),
@@ -612,9 +620,21 @@ fn create_render_surface(
         MiscFlags: 0,
     };
     let mut tex: Option<ID3D11Texture2D> = None;
-    unsafe { d3d_device.CreateTexture2D(&desc, None, Some(&mut tex)) }
-        .map_err(|e| format!("ID3D11Device::CreateTexture2D({width}x{height}) failed: {e}"))?;
-    let tex = tex.ok_or_else(|| "CreateTexture2D returned null texture".to_owned())?;
+    unsafe { d3d_device.CreateTexture2D(&desc, None, Some(&mut tex)) }.map_err(|e| {
+        let hr = e.code();
+        if hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET {
+            RenderError::DeviceLost(format!(
+                "ID3D11Device::CreateTexture2D({width}x{height}) failed: {e}"
+            ))
+        } else {
+            RenderError::Other(format!(
+                "ID3D11Device::CreateTexture2D({width}x{height}) failed: {e}"
+            ))
+        }
+    })?;
+    let tex = tex.ok_or_else(|| {
+        RenderError::Other("CreateTexture2D returned null texture".to_owned())
+    })?;
 
     let pbuffer_attribs = [
         EGL_WIDTH, width as EglInt,
@@ -633,10 +653,10 @@ fn create_render_surface(
         )
     };
     if surface == EGL_NO_SURFACE {
-        return Err(format!(
+        return Err(RenderError::Other(format!(
             "eglCreatePbufferFromClientBuffer(EGL_D3D_TEXTURE_ANGLE, {width}x{height}) failed (EGL error {})",
             procs.last_error_hex()
-        ));
+        )));
     }
     Ok((tex, surface))
 }

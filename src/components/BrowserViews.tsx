@@ -272,7 +272,7 @@ export function BrowserListTable(props: BrowserListTableProps) {
           alignItems: "center",
           justifyContent: col.alignRight ? "flex-end" : "flex-start",
           gap: 5,
-          ...(col.width ? { width: col.width } : { flex: 1 }),
+          ...(col.width ? { width: col.width, flexShrink: 0 } : { flex: 1, minWidth: 0 }),
           cursor: "pointer",
         }}
       >

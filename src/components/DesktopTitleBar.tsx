@@ -1,11 +1,11 @@
 /**
- * [INPUT]: depends on View, Text from nsh; depends on currentWindow from nsh/desktop; depends on palette, PLAYER_SURFACE, SHair, SRadii from ../theme/smartisan; depends on SGlyph
+ * [INPUT]: depends on View, Text, signal from nsh; depends on currentWindow from nsh/desktop; depends on palette, PLAYER_SURFACE, SHair, SRadii from ../theme/smartisan; depends on SGlyph
  * [OUTPUT]: exports DesktopTitleBar custom 36px Windows desktop title bar component
  * [POS]: chrome header in src/components/, rendered at top of DesktopShell, LoginPage, and PlayerPage (dark mode)
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
-import { Text, View } from "nsh";
+import { Text, View, signal } from "nsh";
 import type { JSX } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import type { WindowRef } from "nsh/desktop";
@@ -33,6 +33,7 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
   const isFullscreen = () => win?.state()?.mode === "fullScreen";
   const isMaximized = () => win?.state()?.mode === "maximized";
   const isFocused = () => win?.state()?.focused ?? true;
+  const closeHovered = signal(false);
 
   const bgColor = () => (props.dark ? PLAYER_SURFACE : palette().appBar);
   const borderColor = () =>
@@ -189,15 +190,48 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
             }}
             hoverStyle={{ backgroundColor: hoverBg() }}
           >
-            <View
-              style={{
-                width: 9,
-                height: 9,
-                borderWidth: 1.2,
-                borderColor: mutedFg(),
-                borderRadius: 1,
-              }}
-            />
+            <If
+              when={isMaximized()}
+              else={
+                <View
+                  style={{
+                    width: 9,
+                    height: 9,
+                    borderWidth: 1.2,
+                    borderColor: mutedFg(),
+                    borderRadius: 1,
+                  }}
+                />
+              }
+            >
+              <View style={{ width: 10, height: 10, position: "relative" }}>
+                <View
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    right: 0,
+                    width: 8,
+                    height: 8,
+                    borderWidth: 1.2,
+                    borderColor: mutedFg(),
+                    borderRadius: 1,
+                  }}
+                />
+                <View
+                  style={{
+                    position: "absolute",
+                    bottom: 0,
+                    left: 0,
+                    width: 8,
+                    height: 8,
+                    borderWidth: 1.2,
+                    borderColor: mutedFg(),
+                    backgroundColor: bgColor(),
+                    borderRadius: 1,
+                  }}
+                />
+              </View>
+            </If>
           </View>
 
           <View
@@ -205,6 +239,8 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
             role="button"
             accessibilityLabel="Close"
             onPress={() => win?.close()}
+            onMouseEnter={() => closeHovered.set(true)}
+            onMouseLeave={() => closeHovered.set(false)}
             style={{
               width: 46,
               height: DESKTOP_TITLE_BAR_HEIGHT,
@@ -214,7 +250,11 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
             }}
             hoverStyle={{ backgroundColor: "#CD3F3A" }}
           >
-            <SGlyph name="close" size={12} color={mutedFg()} />
+            <SGlyph
+              name="close"
+              size={12}
+              color={closeHovered() ? "#FFFFFF" : mutedFg()}
+            />
           </View>
         </View>
       </View>

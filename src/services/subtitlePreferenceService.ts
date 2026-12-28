@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on KeyValueStorage and nshStorageAdapter from ./storageAdapter
- * [OUTPUT]: exports SUBTITLE_PREFERENCE_STORAGE_KEY, SubtitlePreferenceService class, and singleton subtitlePreferenceService
+ * [OUTPUT]: exports SUBTITLE_PREFERENCE_STORAGE_KEY, SUBTITLE_PREFERENCE_SCHEMA_VERSION, SUBTITLE_PREFERENCE_MAX_ENTRIES, SubtitlePreferenceService class, and singleton subtitlePreferenceService
  * [POS]: services/ serialized per-video subtitle choice persistence (`odvp_subtitle_preferences`, v1 envelope, 500-entry `at` eviction)
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */

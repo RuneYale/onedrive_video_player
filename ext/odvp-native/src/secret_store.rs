@@ -1,7 +1,7 @@
-/**
- * [INPUT]: depends on nsh_core::prelude::module, base64, and libloading for crypt32.dll / kernel32.dll DPAPI symbols
+/*!
+ * [INPUT]: depends on nsh_core::prelude::module, base64, log, and libloading for crypt32.dll / kernel32.dll DPAPI symbols
  * [OUTPUT]: exports #[module] SecretStore with protect(plaintext) and unprotect(ciphertext)
- * [POS]: Windows DPAPI credential protection module inside ext/odvp-native, wire-compatible with lib/core/services/secret_store_windows.dart
+ * [POS]: Windows DPAPI credential protection module inside ext/odvp-native, consumed by src/services/nativeBridge.ts and wire-compatible with standard Base64 DPAPI blobs
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
@@ -87,6 +87,7 @@ mod win {
     ) -> i32;
 
     type LocalFreeFn = unsafe extern "system" fn(h_mem: *mut c_void) -> *mut c_void;
+    type GetLastErrorFn = unsafe extern "system" fn() -> u32;
 
     struct DpapiFns {
         _crypt32: Library,
@@ -94,6 +95,7 @@ mod win {
         crypt_protect_data: CryptProtectDataFn,
         crypt_unprotect_data: CryptUnprotectDataFn,
         local_free: LocalFreeFn,
+        get_last_error: GetLastErrorFn,
     }
 
     // SAFETY: Loaded DLL handles and resolved Win32 function pointers are process-global and thread-safe.
@@ -103,8 +105,20 @@ mod win {
     fn dpapi() -> Option<&'static DpapiFns> {
         static FNS: OnceLock<Option<DpapiFns>> = OnceLock::new();
         FNS.get_or_init(|| unsafe {
-            let crypt32 = Library::new("crypt32.dll").ok()?;
-            let kernel32 = Library::new("kernel32.dll").ok()?;
+            let crypt32 = match Library::new("crypt32.dll") {
+                Ok(lib) => lib,
+                Err(err) => {
+                    log::warn!("odvp-native: failed to load crypt32.dll: {err}");
+                    return None;
+                }
+            };
+            let kernel32 = match Library::new("kernel32.dll") {
+                Ok(lib) => lib,
+                Err(err) => {
+                    log::warn!("odvp-native: failed to load kernel32.dll: {err}");
+                    return None;
+                }
+            };
             let crypt_protect_data = *crypt32
                 .get::<CryptProtectDataFn>(b"CryptProtectData\0")
                 .ok()?;
@@ -112,29 +126,36 @@ mod win {
                 .get::<CryptUnprotectDataFn>(b"CryptUnprotectData\0")
                 .ok()?;
             let local_free = *kernel32.get::<LocalFreeFn>(b"LocalFree\0").ok()?;
+            let get_last_error = *kernel32.get::<GetLastErrorFn>(b"GetLastError\0").ok()?;
             Some(DpapiFns {
                 _crypt32: crypt32,
                 _kernel32: kernel32,
                 crypt_protect_data,
                 crypt_unprotect_data,
                 local_free,
+                get_last_error,
             })
         })
         .as_ref()
     }
 
-    /// RAII guard ensuring DPAPI-allocated output memory is released with `LocalFree`.
+    /// RAII guard ensuring DPAPI-allocated output memory is optionally zeroized
+    /// and always released with `LocalFree`.
     struct LocalMemGuard {
-        ptr: *mut c_void,
+        ptr: *mut u8,
+        zero_len: usize,
         local_free: LocalFreeFn,
     }
 
     impl Drop for LocalMemGuard {
         fn drop(&mut self) {
             if !self.ptr.is_null() {
-                // SAFETY: Pointer was allocated by CryptProtectData / CryptUnprotectData.
                 unsafe {
-                    (self.local_free)(self.ptr);
+                    for i in 0..self.zero_len {
+                        ptr::write_volatile(self.ptr.add(i), 0);
+                    }
+                    // SAFETY: Pointer was allocated by CryptProtectData / CryptUnprotectData.
+                    (self.local_free)(self.ptr.cast());
                 }
             }
         }
@@ -166,10 +187,13 @@ mod win {
             )
         };
         let _guard = LocalMemGuard {
-            ptr: out_blob.pb_data as *mut c_void,
+            ptr: out_blob.pb_data,
+            zero_len: 0,
             local_free: fns.local_free,
         };
         if ok == 0 {
+            let code = unsafe { (fns.get_last_error)() };
+            log::warn!("odvp-native: CryptProtectData failed (Win32 error 0x{code:08X})");
             return None;
         }
         let protected = if out_blob.cb_data == 0 {
@@ -212,10 +236,13 @@ mod win {
             )
         };
         let _guard = LocalMemGuard {
-            ptr: out_blob.pb_data as *mut c_void,
+            ptr: out_blob.pb_data,
+            zero_len: if ok != 0 { out_blob.cb_data as usize } else { 0 },
             local_free: fns.local_free,
         };
         if ok == 0 {
+            let code = unsafe { (fns.get_last_error)() };
+            log::warn!("odvp-native: CryptUnprotectData failed (Win32 error 0x{code:08X})");
             return None;
         }
         let plain_bytes = if out_blob.cb_data == 0 {

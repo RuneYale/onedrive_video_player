@@ -9,6 +9,7 @@ import { MediaSession, cleanup, effect, keymap } from "nsh";
 
 export interface PlayerInputHandlers {
   playing: () => boolean;
+  isModalOpen?: () => boolean;
   onTogglePlay: () => void;
   onSeekBy: (deltaSeconds: number) => void;
   onStepVolume: (deltaPercent: number) => void;
@@ -28,19 +29,24 @@ export function bindPlayerShortcutsAndMediaSession(
     overFocused: "pointer" as const,
   };
 
-  keymap.bind("space", handlers.onTogglePlay, keyOpts);
-  keymap.bind("k", handlers.onTogglePlay, keyOpts);
-  keymap.bind("left", () => handlers.onSeekBy(-5), keyOpts);
-  keymap.bind("right", () => handlers.onSeekBy(5), keyOpts);
-  keymap.bind("j", () => handlers.onSeekBy(-10), keyOpts);
-  keymap.bind("l", () => handlers.onSeekBy(10), keyOpts);
-  keymap.bind("up", () => handlers.onStepVolume(5), keyOpts);
-  keymap.bind("down", () => handlers.onStepVolume(-5), keyOpts);
-  keymap.bind("m", handlers.onToggleMute, keyOpts);
-  keymap.bind("f", handlers.onToggleFullscreen, keyOpts);
-  keymap.bind("c", handlers.onCycleSubtitle, keyOpts);
-  keymap.bind("[", () => handlers.onStepRate(-1), keyOpts);
-  keymap.bind("]", () => handlers.onStepRate(1), keyOpts);
+  const guard = (fn: () => void) => () => {
+    if (handlers.isModalOpen?.()) return;
+    fn();
+  };
+
+  keymap.bind("space", guard(handlers.onTogglePlay), keyOpts);
+  keymap.bind("k", guard(handlers.onTogglePlay), keyOpts);
+  keymap.bind("left", guard(() => handlers.onSeekBy(-5)), keyOpts);
+  keymap.bind("right", guard(() => handlers.onSeekBy(5)), keyOpts);
+  keymap.bind("j", guard(() => handlers.onSeekBy(-10)), keyOpts);
+  keymap.bind("l", guard(() => handlers.onSeekBy(10)), keyOpts);
+  keymap.bind("up", guard(() => handlers.onStepVolume(5)), keyOpts);
+  keymap.bind("down", guard(() => handlers.onStepVolume(-5)), keyOpts);
+  keymap.bind("m", guard(handlers.onToggleMute), keyOpts);
+  keymap.bind("f", guard(handlers.onToggleFullscreen), keyOpts);
+  keymap.bind("c", guard(handlers.onCycleSubtitle), keyOpts);
+  keymap.bind("[", guard(() => handlers.onStepRate(-1)), keyOpts);
+  keymap.bind("]", guard(() => handlers.onStepRate(1)), keyOpts);
   keymap.bind("escape", handlers.onEscape, { when: "always" });
 
   effect(() => {

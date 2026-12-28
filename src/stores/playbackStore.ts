@@ -53,6 +53,7 @@ export function createPlaybackStore(
   subtitlePrefSvc: SubtitlePreferenceService = subtitlePreferenceService,
 ): PlaybackStore {
   const progressMap = signal<Record<string, PlaybackProgressEntry>>({});
+  let mutationGen = 0;
 
   const recentItems = computed<RecentPlayItem[]>(() => {
     const map = progressMap();
@@ -65,8 +66,14 @@ export function createPlaybackStore(
   });
 
   async function load(): Promise<void> {
-    const all = await progressSvc.all();
-    progressMap.set(all);
+    const gen = mutationGen;
+    try {
+      const all = await progressSvc.all();
+      if (gen !== mutationGen) return;
+      progressMap.set(all);
+    } catch {
+      // Storage failure must not surface as an unhandled startup rejection.
+    }
   }
 
   function getProgress(itemId: string): PlaybackProgressEntry | undefined {
@@ -79,18 +86,37 @@ export function createPlaybackStore(
     durationSeconds: number,
     metadata?: PlaybackProgressMetadata,
   ): Promise<void> {
-    await progressSvc.save(itemId, positionSeconds, durationSeconds, metadata);
-    await load();
+    const gen = ++mutationGen;
+    try {
+      await progressSvc.save(itemId, positionSeconds, durationSeconds, metadata);
+      const all = await progressSvc.all();
+      if (gen !== mutationGen) return;
+      progressMap.set(all);
+    } catch {
+      // Persistence failure never breaks active playback ticks.
+    }
   }
 
   async function clearProgress(itemId: string): Promise<void> {
-    await progressSvc.clear(itemId);
-    await load();
+    const gen = ++mutationGen;
+    try {
+      await progressSvc.clear(itemId);
+      const all = await progressSvc.all();
+      if (gen !== mutationGen) return;
+      progressMap.set(all);
+    } catch {
+      // Storage failure does not leave unhandled rejections.
+    }
   }
 
   async function clearAllProgress(): Promise<void> {
-    await progressSvc.clearAll();
+    mutationGen++;
     progressMap.set({});
+    try {
+      await progressSvc.clearAll();
+    } catch {
+      // Storage failure does not block in-memory clear.
+    }
   }
 
   function getSubtitlePreference(itemId: string): Promise<string | null> {

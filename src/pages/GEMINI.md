@@ -1,5 +1,5 @@
 # pages/
-> L2 | Parent: ../../GEMINI.md
+> L2 | Parent: ../GEMINI.md
 
 Member list
 - `LoginPage.tsx`: Two-column Smartisan desktop Microsoft Device Code sign-in screen with copy code, open verification URL, polling state, and error recovery.

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on View, Text, Storage, signal, effect, cleanup, keymap from nsh; depends on currentWindow from nsh/desktop; depends on AppInfo from ../config/app; depends on DriveItem from ../models/drive; depends on RecentPlayItem from ../models/playback; depends on authStore, desktopUiStore, driveStore, folderStore from ../stores/; depends on palette, SRadii, SHair from ../theme/smartisan; depends on DesktopTitleBar, FolderPickerModal, SGlyph, SIconButton from ../components/; depends on BrowserPage, RecentPage, SettingsPage
+ * [INPUT]: depends on View, Text, Storage, signal, effect, cleanup, keymap from nsh; depends on currentWindow from nsh/desktop; depends on AppInfo from ../config/app; depends on DriveItem from ../models/drive; depends on RecentPlayItem from ../models/playback; depends on authStore, desktopUiStore, driveStore, folderStore from ../stores/; depends on SGlyphName from ../theme/glyphs; depends on palette, SRadii, SHair from ../theme/smartisan; depends on DesktopTitleBar, FolderPickerModal, SGlyph, SIconButton, toastStore from ../components/; depends on BrowserPage, RecentPage, SettingsPage
  * [OUTPUT]: exports DesktopShell authenticated desktop layout and PlayerLaunchRequest interface
  * [POS]: main signed-in application shell in src/pages/, hosting collapsible sidebar, tab routing, folder picker modal, and window placement persistence
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -492,6 +492,7 @@ export function DesktopShell(props: DesktopShellProps) {
         <View style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
           <If when={activeTab() === "browse"}>
             <BrowserPage
+              modalOpen={folderPickerOpen()}
               onPlayVideo={(video, playlist, allFolderItems, fromBeginning) =>
                 props.onOpenPlayer({
                   video,
@@ -504,7 +505,10 @@ export function DesktopShell(props: DesktopShellProps) {
             />
           </If>
           <If when={activeTab() === "recent"}>
-            <RecentPage onPlayRecent={handlePlayRecent} />
+            <RecentPage
+              modalOpen={folderPickerOpen()}
+              onPlayRecent={handlePlayRecent}
+            />
           </If>
           <If when={activeTab() === "settings"}>
             <SettingsPage

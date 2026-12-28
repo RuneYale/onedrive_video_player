@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on View, Text, Clipboard, openUrl from nsh; depends on AppInfo from ../config/app; depends on authStore from ../stores/authStore; depends on palette, SRadii, SHair from ../theme/smartisan; depends on DesktopTitleBar, SGlyph, SPrimaryButton, SSecondaryButton, toastStore from ../components/
+ * [INPUT]: depends on View, Text, Clipboard, openUrl, signal from nsh; depends on AppInfo from ../config/app; depends on authStore from ../stores/authStore; depends on SGlyphName from ../theme/glyphs; depends on palette, SRadii, SHair from ../theme/smartisan; depends on DesktopTitleBar, SGlyph, SPrimaryButton, SSecondaryButton, toastStore from ../components/
  * [OUTPUT]: exports LoginPage two-column Smartisan desktop Microsoft Device Code sign-in screen
  * [POS]: unauthenticated entry page in src/pages/, rendered by App.tsx when authStore.phase() is signedOut or signingIn
  * [PROTOCOL]: Update this header on change, then check GEMINI.md

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on AuthConfig from ../config/auth; depends on auth models and error classes from ../models; depends on TokenStorage from ./tokenStorage
- * [OUTPUT]: exports AuthService class, AuthServiceOptions, EnsureTokensOptions, RestoredSession, and singleton authService
+ * [OUTPUT]: exports FetchLike, AuthServiceOptions, EnsureTokensOptions, RestoredSession, SessionExpiredListener, TokensRefreshedListener, AuthService class, and singleton authService
  * [POS]: services/ OAuth 2.0 Device Code Grant, single-flight token refresh, profile lookup, and session expiry event emitter
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
@@ -24,6 +24,8 @@ import {
   DeviceCodeSlowDownError,
   NetworkError,
   NotAuthenticatedError,
+  RateLimitError,
+  ServerError,
   SessionExpiredError,
   toAppError,
 } from "../models/errors.ts";
@@ -57,8 +59,10 @@ export interface RestoredSession {
 }
 
 export type SessionExpiredListener = (error: SessionExpiredError) => void;
+export type TokensRefreshedListener = (tokens: AuthTokens) => void;
 
 const DEFAULT_AUTH_TIMEOUT_MS = 30_000;
+const MAX_CONSECUTIVE_POLL_TRANSIENT_ERRORS = 3;
 
 function defaultSleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -93,9 +97,12 @@ export class AuthService {
   private readonly nowFn: () => number;
 
   private current: AuthTokens | null = null;
+  /** Monotonic generation bumped on sign-out / session drop to fence in-flight writes. */
+  private sessionGen = 0;
   /** Single-flight lock so concurrent callers share one refresh request. */
   private refreshing: Promise<AuthTokens> | null = null;
   private readonly expiredListeners = new Set<SessionExpiredListener>();
+  private readonly refreshedListeners = new Set<TokensRefreshedListener>();
 
   constructor(options?: AuthServiceOptions) {
     this.storage = options?.storage ?? tokenStorage;
@@ -115,6 +122,14 @@ export class AuthService {
     this.expiredListeners.add(listener);
     return () => {
       this.expiredListeners.delete(listener);
+    };
+  }
+
+  /** Subscribes to successful silent token refreshes; returns unsubscribe fn. */
+  onTokensRefreshed(listener: TokensRefreshedListener): () => void {
+    this.refreshedListeners.add(listener);
+    return () => {
+      this.refreshedListeners.delete(listener);
     };
   }
 
@@ -141,11 +156,10 @@ export class AuthService {
   }
 
   /**
-   * Executes a single poll against the token endpoint for `deviceCode`.
-   * Throws `DeviceCodePendingError` / `DeviceCodeSlowDownError` while waiting,
-   * or terminal device-code / auth errors on failure.
+   * Executes a single poll against the token endpoint for `deviceCode`,
+   * returning parsed `AuthTokens` without mutating session state or storage.
    */
-  async pollDeviceCodeOnce(deviceCode: string): Promise<AuthResult> {
+  private async exchangeDeviceCode(deviceCode: string): Promise<AuthTokens> {
     const body = new URLSearchParams({
       client_id: AuthConfig.clientId,
       grant_type: "urn:ietf:params:oauth:grant-type:device_code",
@@ -162,11 +176,7 @@ export class AuthService {
 
     const data = await readJsonSafe(response);
     if (response.ok && data) {
-      const tokens = parseAuthTokensResponse(data, undefined, this.nowFn());
-      this.current = tokens;
-      const profile = await this.fetchUserProfile(tokens.accessToken);
-      await this.storage.save(tokens, profile);
-      return { tokens, profile };
+      return parseAuthTokensResponse(data, undefined, this.nowFn());
     }
 
     const oauthError = typeof data?.["error"] === "string" ? data["error"] : "";
@@ -186,38 +196,88 @@ export class AuthService {
       case "authorization_declined":
         throw new DeviceCodeDeniedError();
       default:
+        if (response.status === 429 || response.status >= 500) {
+          throw appErrorFromHttpStatus(response.status, data);
+        }
         throw new AuthError(description ?? `HTTP ${response.status}`, oauthError || undefined);
     }
   }
 
   /**
+   * Executes a single poll against the token endpoint for `deviceCode`.
+   * Throws `DeviceCodePendingError` / `DeviceCodeSlowDownError` while waiting,
+   * or terminal device-code / auth errors on failure.
+   */
+  async pollDeviceCodeOnce(deviceCode: string): Promise<AuthResult> {
+    const gen = this.sessionGen;
+    const tokens = await this.exchangeDeviceCode(deviceCode);
+    const profile = await this.fetchUserProfile(tokens.accessToken);
+    if (gen !== this.sessionGen) {
+      throw new NotAuthenticatedError();
+    }
+    this.current = tokens;
+    await this.storage.save(tokens, profile);
+    return { tokens, profile };
+  }
+
+  /**
    * Continuously polls Entra ID for device-code completion until authorized,
-   * cancelled (`shouldCancel() === true`), or a terminal error occurs.
-   * Handles `authorization_pending` and `slow_down` (+5s backoff).
-   * Returns `null` if cancelled cleanly.
+   * cancelled (`shouldCancel() === true`), expired (`expiresInSeconds`), or a
+   * terminal error occurs.
+   * Handles `authorization_pending`, `slow_down` (+5s backoff), and bounded
+   * transient network/5xx/429 retries. Returns `null` if cancelled cleanly
+   * without persisting tokens or mutating `currentTokens`.
    */
   async pollDeviceCodeToken(
     deviceCode: string,
     intervalSeconds: number,
     shouldCancel: () => boolean,
+    expiresInSeconds?: number,
   ): Promise<AuthResult | null> {
     let interval = Number.isFinite(intervalSeconds) && intervalSeconds > 0
       ? Math.floor(intervalSeconds)
       : 5;
+    const deadlineMs =
+      typeof expiresInSeconds === "number" &&
+      Number.isFinite(expiresInSeconds) &&
+      expiresInSeconds > 0
+        ? this.nowFn() + expiresInSeconds * 1000
+        : Number.POSITIVE_INFINITY;
+    let transientErrors = 0;
 
     while (!shouldCancel()) {
+      if (this.nowFn() >= deadlineMs) {
+        throw new DeviceCodeExpiredError();
+      }
+      const gen = this.sessionGen;
       try {
-        const result = await this.pollDeviceCodeOnce(deviceCode);
-        if (shouldCancel()) return null;
-        return result;
+        const tokens = await this.exchangeDeviceCode(deviceCode);
+        if (shouldCancel() || gen !== this.sessionGen) return null;
+        const profile = await this.fetchUserProfile(tokens.accessToken);
+        if (shouldCancel() || gen !== this.sessionGen) return null;
+        this.current = tokens;
+        await this.storage.save(tokens, profile);
+        return { tokens, profile };
       } catch (err) {
         if (shouldCancel()) return null;
         if (err instanceof DeviceCodePendingError) {
+          transientErrors = 0;
           await this.sleepFn(interval * 1000);
           continue;
         }
         if (err instanceof DeviceCodeSlowDownError) {
+          transientErrors = 0;
           interval += 5;
+          await this.sleepFn(interval * 1000);
+          continue;
+        }
+        if (
+          (err instanceof NetworkError ||
+            err instanceof ServerError ||
+            err instanceof RateLimitError) &&
+          transientErrors < MAX_CONSECUTIVE_POLL_TRANSIENT_ERRORS
+        ) {
+          transientErrors++;
           await this.sleepFn(interval * 1000);
           continue;
         }
@@ -253,6 +313,7 @@ export class AuthService {
   }
 
   private async doRefresh(tokens: AuthTokens): Promise<AuthTokens> {
+    const gen = this.sessionGen;
     const body = new URLSearchParams({
       client_id: AuthConfig.clientId,
       grant_type: "refresh_token",
@@ -268,6 +329,10 @@ export class AuthService {
       body,
     });
 
+    if (gen !== this.sessionGen) {
+      throw new NotAuthenticatedError();
+    }
+
     const data = await readJsonSafe(response);
     if (!response.ok || !data) {
       const oauthError = typeof data?.["error"] === "string" ? data["error"] : "";
@@ -277,7 +342,9 @@ export class AuthService {
             ? data["error_description"]
             : "The sign-in session has expired.";
         const expiredError = new SessionExpiredError(desc, oauthError);
-        await this.dropSession(expiredError);
+        if (gen === this.sessionGen) {
+          await this.dropSession(expiredError);
+        }
         throw expiredError;
       }
       throw appErrorFromHttpStatus(response.status, data);
@@ -288,9 +355,19 @@ export class AuthService {
       tokens.refreshToken,
       this.nowFn(),
     );
-    this.current = refreshed;
     const profile = await this.storage.loadProfile();
+    if (gen !== this.sessionGen) {
+      throw new NotAuthenticatedError();
+    }
+    this.current = refreshed;
     await this.storage.save(refreshed, profile);
+    for (const listener of this.refreshedListeners) {
+      try {
+        listener(refreshed);
+      } catch {
+        // Never let a subscriber error abort refresh delivery.
+      }
+    }
     return refreshed;
   }
 
@@ -355,7 +432,9 @@ export class AuthService {
    * preserve the cached session so the app stays signed in until connectivity returns.
    */
   async restoreSession(): Promise<RestoredSession | null> {
+    const gen = this.sessionGen;
     const stored = await this.storage.load();
+    if (gen !== this.sessionGen) return null;
     if (!stored) {
       this.current = null;
       return null;
@@ -364,27 +443,32 @@ export class AuthService {
 
     if (isTokenExpired(stored, this.nowFn())) {
       try {
-        this.current = await this.refreshTokens(stored);
+        const refreshed = await this.refreshTokens(stored);
+        if (gen !== this.sessionGen) return null;
+        this.current = refreshed;
       } catch (err) {
-        if (err instanceof SessionExpiredError) {
+        if (err instanceof SessionExpiredError || gen !== this.sessionGen) {
           return null;
         }
         // Keep cached tokens on transient offline / 5xx failures.
       }
     }
 
-    if (!this.current) return null;
+    if (!this.current || gen !== this.sessionGen) return null;
     const profile = await this.storage.loadProfile();
+    if (gen !== this.sessionGen || !this.current) return null;
     return { tokens: this.current, profile };
   }
 
   /** Signs out voluntarily and clears all persisted tokens and profile fields. */
   async signOut(): Promise<void> {
+    this.sessionGen++;
     this.current = null;
     await this.storage.clear();
   }
 
   private async dropSession(error: SessionExpiredError): Promise<void> {
+    this.sessionGen++;
     this.current = null;
     await this.storage.clear();
     for (const listener of this.expiredListeners) {

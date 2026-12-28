@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on AuthTokens and UserProfile from ../models/auth; depends on nshStorageAdapter from ./storageAdapter; depends on getNativeSecretStore from ./nativeBridge
- * [OUTPUT]: exports TOKEN_STORAGE_KEYS, TokenStorage class, and singleton tokenStorage instance
+ * [OUTPUT]: exports TOKEN_STORAGE_KEYS, TokenStorageOptions, TokenStorage class, and singleton tokenStorage instance
  * [POS]: services/ encrypted OAuth token persistence (DPAPI via SecretStore + NSH Storage) with safe in-memory fallback
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
@@ -45,6 +45,7 @@ export class TokenStorage {
   private readonly resolveSecretStore: () => Promise<NativeSecretStore | null>;
   private memoryFallback: AuthTokens | null = null;
   private fallbackWarned = false;
+  private writeQueue: Promise<void> | null = null;
 
   constructor(options?: TokenStorageOptions) {
     this.storage = options?.storage ?? nshStorageAdapter;
@@ -52,51 +53,76 @@ export class TokenStorage {
       options?.resolveSecretStore ?? getNativeSecretStore;
   }
 
+  /** Serializes mutating save/clear operations so concurrent calls cannot interleave. */
+  private enqueue(mutation: () => Promise<void>): Promise<void> {
+    const previous = this.writeQueue;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.writeQueue = gate;
+
+    return (async () => {
+      try {
+        if (previous) await previous;
+        await mutation();
+      } finally {
+        if (this.writeQueue === gate) {
+          this.writeQueue = null;
+        }
+        release();
+      }
+    })();
+  }
+
   /** Saves encrypted tokens (or in-memory fallback) and optional user profile. */
   async save(tokens: AuthTokens, profile?: UserProfile): Promise<void> {
-    const secretStore = await this.resolveSecretStore();
-    let persistedEncrypted = false;
+    return this.enqueue(async () => {
+      const secretStore = await this.resolveSecretStore();
+      let persistedEncrypted = false;
 
-    if (secretStore) {
-      try {
-        const encAccess = secretStore.protect(tokens.accessToken);
-        const encRefresh = secretStore.protect(tokens.refreshToken);
-        const encExpires = secretStore.protect(tokens.expiresAt);
-        if (encAccess !== null && encRefresh !== null && encExpires !== null) {
-          await this.storage.setItem(TOKEN_STORAGE_KEYS.accessToken, encAccess);
-          await this.storage.setItem(
-            TOKEN_STORAGE_KEYS.refreshToken,
-            encRefresh,
-          );
-          await this.storage.setItem(TOKEN_STORAGE_KEYS.expiresAt, encExpires);
-          this.memoryFallback = null;
-          persistedEncrypted = true;
+      if (secretStore) {
+        try {
+          const encAccess = secretStore.protect(tokens.accessToken);
+          const encRefresh = secretStore.protect(tokens.refreshToken);
+          const encExpires = secretStore.protect(tokens.expiresAt);
+          if (encAccess !== null && encRefresh !== null && encExpires !== null) {
+            await this.storage.setItem(TOKEN_STORAGE_KEYS.accessToken, encAccess);
+            await this.storage.setItem(
+              TOKEN_STORAGE_KEYS.refreshToken,
+              encRefresh,
+            );
+            await this.storage.setItem(TOKEN_STORAGE_KEYS.expiresAt, encExpires);
+            this.memoryFallback = null;
+            persistedEncrypted = true;
+          }
+        } catch {
+          persistedEncrypted = false;
         }
-      } catch {
-        persistedEncrypted = false;
       }
-    }
 
-    if (!persistedEncrypted) {
-      this.warnFallbackOnce();
-      this.memoryFallback = { ...tokens };
-      // Never leave stale ciphertext or plaintext token keys behind.
-      await this.removeSecretKeys();
-    }
+      if (!persistedEncrypted) {
+        this.warnFallbackOnce();
+        this.memoryFallback = { ...tokens };
+        // Never leave stale ciphertext or plaintext token keys behind.
+        await this.removeSecretKeys();
+      }
 
-    if (profile?.displayName !== undefined) {
-      await this.storage.setItem(
-        TOKEN_STORAGE_KEYS.userName,
-        profile.displayName,
-      );
-    }
-    if (profile?.email !== undefined) {
-      await this.storage.setItem(TOKEN_STORAGE_KEYS.userEmail, profile.email);
-    }
+      if (profile?.displayName !== undefined) {
+        await this.storage.setItem(
+          TOKEN_STORAGE_KEYS.userName,
+          profile.displayName,
+        );
+      }
+      if (profile?.email !== undefined) {
+        await this.storage.setItem(TOKEN_STORAGE_KEYS.userEmail, profile.email);
+      }
+    });
   }
 
   /** Loads and decrypts stored tokens, or returns `null` if absent/corrupt. */
   async load(): Promise<AuthTokens | null> {
+    if (this.writeQueue) await this.writeQueue;
     if (this.memoryFallback) {
       return { ...this.memoryFallback };
     }
@@ -126,17 +152,20 @@ export class TokenStorage {
         !expiresAt ||
         !Number.isFinite(Date.parse(expiresAt))
       ) {
+        await this.enqueue(() => this.removeSecretKeys());
         return null;
       }
       return { accessToken, refreshToken, expiresAt };
     } catch {
-      // Corrupt or different-user DPAPI blob: treat as signed out rather than crashing.
+      // Corrupt or different-user DPAPI blob: purge stale ciphertext and treat as signed out.
+      await this.enqueue(() => this.removeSecretKeys());
       return null;
     }
   }
 
   /** Reads non-secret display name and email stored in plaintext. */
   async loadProfile(): Promise<UserProfile> {
+    if (this.writeQueue) await this.writeQueue;
     const [name, email] = await Promise.all([
       this.storage.getItem(TOKEN_STORAGE_KEYS.userName),
       this.storage.getItem(TOKEN_STORAGE_KEYS.userEmail),
@@ -149,22 +178,26 @@ export class TokenStorage {
 
   /** Convenience reader for stored user display name. */
   async userName(): Promise<string | null> {
+    if (this.writeQueue) await this.writeQueue;
     return this.storage.getItem(TOKEN_STORAGE_KEYS.userName);
   }
 
   /** Convenience reader for stored user email. */
   async userEmail(): Promise<string | null> {
+    if (this.writeQueue) await this.writeQueue;
     return this.storage.getItem(TOKEN_STORAGE_KEYS.userEmail);
   }
 
   /** Clears encrypted tokens, in-memory fallback, and user profile keys. */
   async clear(): Promise<void> {
-    this.memoryFallback = null;
-    await Promise.all([
-      this.removeSecretKeys(),
-      this.storage.removeItem(TOKEN_STORAGE_KEYS.userName),
-      this.storage.removeItem(TOKEN_STORAGE_KEYS.userEmail),
-    ]);
+    return this.enqueue(async () => {
+      this.memoryFallback = null;
+      await Promise.all([
+        this.removeSecretKeys(),
+        this.storage.removeItem(TOKEN_STORAGE_KEYS.userName),
+        this.storage.removeItem(TOKEN_STORAGE_KEYS.userEmail),
+      ]);
+    });
   }
 
   private async removeSecretKeys(): Promise<void> {

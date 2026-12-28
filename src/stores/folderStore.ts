@@ -33,6 +33,19 @@ export function createFolderStore(
   const selectedFolder = signal<SelectedFolder | null>(null);
   const loaded = signal<boolean>(false);
   let mutationGen = 0;
+  let writeQueue: Promise<void> = Promise.resolve();
+
+  function enqueueWrite(task: () => Promise<void>): Promise<void> {
+    const op = writeQueue.then(async () => {
+      try {
+        await task();
+      } catch {
+        // Persistence failure does not leave unhandled rejections or break the queue.
+      }
+    });
+    writeQueue = op;
+    return op;
+  }
 
   async function load(): Promise<SelectedFolder | null> {
     const gen = mutationGen;
@@ -73,9 +86,11 @@ export function createFolderStore(
       selectedFolder.set(normalized);
       loaded.set(true);
     });
-    await storage.setItem(
-      SELECTED_FOLDER_STORAGE_KEY,
-      JSON.stringify(normalized),
+    await enqueueWrite(() =>
+      storage.setItem(
+        SELECTED_FOLDER_STORAGE_KEY,
+        JSON.stringify(normalized),
+      ),
     );
   }
 
@@ -85,7 +100,7 @@ export function createFolderStore(
       selectedFolder.set(null);
       loaded.set(true);
     });
-    await storage.removeItem(SELECTED_FOLDER_STORAGE_KEY);
+    await enqueueWrite(() => storage.removeItem(SELECTED_FOLDER_STORAGE_KEY));
   }
 
   return {

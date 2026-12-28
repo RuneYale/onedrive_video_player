@@ -1,7 +1,7 @@
 /**
- * [INPUT]: depends on batch, computed, signal from "nsh"; depends on auth/error models from ../models; depends on AuthService and authService from ../services/authService
- * [OUTPUT]: exports AuthStore interface, createAuthStore factory, and singleton authStore
- * [POS]: stores/ reactive authentication lifecycle container managing restore, device-code polling with generation cancellation, session-expiry reaction, and sign-out
+ * [INPUT]: depends on batch, computed, signal from "nsh"; depends on auth/error models from ../models; depends on AuthService and authService from ../services/authService; depends on driveStore and folderStore for singleton session reset cleanup
+ * [OUTPUT]: exports AuthStore, AuthStoreOptions, createAuthStore factory, and singleton authStore
+ * [POS]: stores/ reactive authentication lifecycle container managing restore, device-code polling with generation cancellation, token-refresh sync, session-expiry reaction, and cross-store sign-out cleanup
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
@@ -15,6 +15,8 @@ import type {
 } from "../models/auth.ts";
 import { toAppError } from "../models/errors.ts";
 import { AuthService, authService } from "../services/authService.ts";
+import { driveStore } from "./driveStore.ts";
+import { folderStore } from "./folderStore.ts";
 
 // ============================================================================
 // AuthStore Contract & Factory
@@ -38,7 +40,15 @@ export interface AuthStore {
   dispose(): void;
 }
 
-export function createAuthStore(service: AuthService = authService): AuthStore {
+export interface AuthStoreOptions {
+  /** Invoked on voluntary sign-out and unrecoverable session expiry to purge account-scoped state. */
+  onResetSession?: () => void | Promise<void>;
+}
+
+export function createAuthStore(
+  service: AuthService = authService,
+  options?: AuthStoreOptions,
+): AuthStore {
   const phase = signal<AuthPhase>("checking");
   const tokens = signal<AuthTokens | null>(null);
   const profile = signal<UserProfile | null>(null);
@@ -51,6 +61,14 @@ export function createAuthStore(service: AuthService = authService): AuthStore {
 
   let pollGen = 0;
 
+  async function runResetSession(): Promise<void> {
+    try {
+      await options?.onResetSession?.();
+    } catch {
+      // Never let downstream store cleanup block sign-out transitions.
+    }
+  }
+
   const unsubExpired = service.onSessionExpired((expiredErr) => {
     pollGen++;
     batch(() => {
@@ -60,6 +78,13 @@ export function createAuthStore(service: AuthService = authService): AuthStore {
       deviceCode.set(null);
       error.set(expiredErr.message);
     });
+    void runResetSession();
+  });
+
+  const unsubRefreshed = service.onTokensRefreshed((refreshed) => {
+    if (phase() === "signedIn") {
+      tokens.set(refreshed);
+    }
   });
 
   async function restore(): Promise<void> {
@@ -129,6 +154,7 @@ export function createAuthStore(service: AuthService = authService): AuthStore {
         dc.deviceCode,
         dc.interval,
         () => gen !== pollGen,
+        dc.expiresIn,
       );
       if (gen !== pollGen || !result) return;
       batch(() => {
@@ -162,6 +188,7 @@ export function createAuthStore(service: AuthService = authService): AuthStore {
   async function signOut(): Promise<void> {
     pollGen++;
     await service.signOut();
+    await runResetSession();
     batch(() => {
       tokens.set(null);
       profile.set(null);
@@ -178,6 +205,7 @@ export function createAuthStore(service: AuthService = authService): AuthStore {
   function dispose(): void {
     pollGen++;
     unsubExpired();
+    unsubRefreshed();
   }
 
   return {
@@ -198,4 +226,9 @@ export function createAuthStore(service: AuthService = authService): AuthStore {
   };
 }
 
-export const authStore: AuthStore = createAuthStore();
+export const authStore: AuthStore = createAuthStore(authService, {
+  onResetSession: async () => {
+    driveStore.reset();
+    await folderStore.clear();
+  },
+});

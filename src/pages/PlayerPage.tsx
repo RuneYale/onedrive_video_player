@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on View, MediaSession, signal, computed, effect, cleanup from nsh; depends on currentWindow from nsh/desktop; depends on DriveItem, isVideoFile from ../models/drive; depends on isPlaybackFinished, PLAYBACK_MIN_SAVE_SECONDS from ../models/playback; depends on AudioChoice, MpvTrack, SubtitleChoice, SubtitleChoiceGroups from ../models/subtitle; depends on graphService from ../services/graphService; depends on matchExternalSubtitles, pickSubtitleForAutoLoad, buildSubtitleChoices, buildAudioChoices, SUBTITLE_AUTO_ID, externalChoiceId, audioChoiceId from ../services/subtitleService; depends on driveStore, playbackStore, subtitleStyleStore from ../stores/; depends on PLAYER_SURFACE from ../theme/smartisan; depends on DesktopTitleBar, SubtitleStyleDialog, toastStore from ../components/; depends on MpvVideoView, createMpvCommands, PlayerOverlays, PLAYBACK_RATES, bindPlayerShortcutsAndMediaSession from ../player/
+ * [INPUT]: depends on View, MediaSession, signal, computed, effect, cleanup from nsh; depends on currentWindow from nsh/desktop; depends on DriveItem, isVideoFile from ../models/drive; depends on isPlaybackFinished, PLAYBACK_MIN_SAVE_SECONDS from ../models/playback; depends on AudioChoice, MpvTrack, SubtitleChoiceGroups from ../models/subtitle; depends on graphService from ../services/graphService; depends on matchExternalSubtitles, buildSubtitleChoices, buildAudioChoices, SUBTITLE_AUTO_ID, audioChoiceId from ../services/subtitleService; depends on driveStore, playbackStore, subtitleStyleStore from ../stores/; depends on SGlyphName from ../theme/glyphs; depends on PLAYER_SURFACE from ../theme/smartisan; depends on DesktopTitleBar, SubtitleStyleDialog, toastStore from ../components/; depends on MpvVideoView, createMpvCommands, PlayerOverlays, PLAYBACK_RATES, bindPlayerShortcutsAndMediaSession, createPlayerSubtitleController from ../player/
  * [OUTPUT]: exports PlayerPage complete desktop video playback screen and state machine
  * [POS]: active playback screen in src/pages/, mounted by App.tsx when a video is launched from DesktopShell
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -10,16 +10,14 @@ import type { NativeComponentRef, PressEvent, WheelEvent } from "nsh";
 import { currentWindow, type WindowRef } from "nsh/desktop";
 import { isVideoFile, type DriveItem } from "../models/drive";
 import { PLAYBACK_MIN_SAVE_SECONDS, isPlaybackFinished } from "../models/playback";
-import type { AudioChoice, MpvTrack, SubtitleChoice, SubtitleChoiceGroups } from "../models/subtitle";
+import type { AudioChoice, MpvTrack, SubtitleChoiceGroups } from "../models/subtitle";
 import { graphService } from "../services/graphService";
 import {
   SUBTITLE_AUTO_ID,
   audioChoiceId,
   buildAudioChoices,
   buildSubtitleChoices,
-  externalChoiceId,
   matchExternalSubtitles,
-  pickSubtitleForAutoLoad,
 } from "../services/subtitleService";
 import { driveStore } from "../stores/driveStore";
 import { playbackStore } from "../stores/playbackStore";
@@ -31,6 +29,7 @@ import { toastStore } from "../components/SControls";
 import { SubtitleStyleDialog } from "../components/SubtitleStyleStudio";
 import { MpvVideoView, createMpvCommands } from "../player/MpvVideoView";
 import { PLAYBACK_RATES, PlayerOverlays, type HudFeedback } from "../player/PlayerOverlays";
+import { createPlayerSubtitleController } from "../player/playerSubtitleController";
 import { bindPlayerShortcutsAndMediaSession } from "../player/usePlayerShortcuts";
 
 const AUTO_HIDE_MS = 3000;
@@ -86,6 +85,7 @@ export function PlayerPage(props: PlayerPageProps) {
   // Overlay & UI state
   const controlsVisible = signal(true);
   const hoveringBar = signal(false);
+  const scrubbing = signal(false);
   const playlistOpen = signal(false);
   const speedOpen = signal(false);
   const tracksOpen = signal(false);
@@ -94,7 +94,7 @@ export function PlayerPage(props: PlayerPageProps) {
 
   let openSeq = 0;
   let urlRetryCount = 0;
-  let initialSubtitleApplied = false;
+  let lastPopoverClosedAt = 0;
   let hideTimer: number | undefined;
   let hudTimer: number | undefined;
   let singleClickTimer: number | undefined;
@@ -156,6 +156,7 @@ export function PlayerPage(props: PlayerPageProps) {
   const isControlsPinned = () =>
     !playing() ||
     hoveringBar() ||
+    scrubbing() ||
     speedOpen() ||
     tracksOpen() ||
     playlistOpen() ||
@@ -216,97 +217,18 @@ export function PlayerPage(props: PlayerPageProps) {
   }, SAVE_INTERVAL_MS);
 
   // ==========================================================================
-  // Subtitle Application & Persistence
+  // Subtitle Controller & Audio Selection
   // ==========================================================================
 
-  async function applySubtitleChoice(
-    choice: SubtitleChoice,
-    savePreference = true,
-  ) {
-    const vid = currentVideo();
-    selectedSubtitleId.set(choice.id);
-
-    if (savePreference) {
-      void playbackStore.saveSubtitlePreference(vid.id, choice.id);
-    }
-
-    if (choice.kind === "off") {
-      commands.setSubtitleTrack("no");
-      return;
-    }
-
-    if (choice.kind === "auto") {
-      const autoExt = pickSubtitleForAutoLoad(vid, matchedExternalSubs());
-      if (autoExt) {
-        try {
-          const subUrl = await graphService.getDownloadUrl(autoExt.id);
-          if (currentVideo().id !== vid.id) return;
-          commands.loadExternalSubtitle(subUrl, autoExt.name);
-          return;
-        } catch {
-          // Fall through to embedded auto selection
-        }
-      }
-      commands.setSubtitleTrack("auto");
-      return;
-    }
-
-    if (choice.kind === "embedded" && choice.targetId) {
-      commands.setSubtitleTrack(choice.targetId);
-      return;
-    }
-
-    if (choice.kind === "external" && choice.targetId) {
-      try {
-        const subUrl = await graphService.getDownloadUrl(choice.targetId);
-        if (currentVideo().id !== vid.id) return;
-        commands.loadExternalSubtitle(subUrl, choice.detail ?? choice.label);
-      } catch {
-        toastStore.show("Failed to load external subtitle");
-      }
-    }
-  }
-
-  async function applyInitialSubtitleForVideo(vid: DriveItem) {
-    if (initialSubtitleApplied) return;
-    initialSubtitleApplied = true;
-
-    const groups = subtitleGroups();
-    const allChoices = groups.groups.flatMap((g) => g.choices);
-    const savedId = await playbackStore.getSubtitlePreference(vid.id);
-    if (currentVideo().id !== vid.id) return;
-
-    if (savedId) {
-      const matched = allChoices.find((c) => c.id === savedId);
-      if (matched) {
-        await applySubtitleChoice(matched, false);
-        return;
-      }
-    }
-
-    // Default auto-load priority: external best match, otherwise mpv auto
-    const autoExt = pickSubtitleForAutoLoad(vid, matchedExternalSubs());
-    if (autoExt) {
-      const extChoice = groups.external.find(
-        (c) => c.id === externalChoiceId(autoExt.id),
-      );
-      if (extChoice) {
-        await applySubtitleChoice(extChoice, false);
-        return;
-      }
-    }
-    selectedSubtitleId.set(SUBTITLE_AUTO_ID);
-    commands.setSubtitleTrack("auto");
-  }
-
-  function cycleSubtitleTrack() {
-    const flat = subtitleGroups().groups.flatMap((g) => g.choices);
-    if (flat.length === 0) return;
-    const idx = flat.findIndex((c) => c.id === selectedSubtitleId());
-    const next = flat[(idx + 1) % flat.length];
-    void applySubtitleChoice(next, true);
-    showHud("subtitles", `Subtitles: ${next.label}`);
-  }
+  const subtitleController = createPlayerSubtitleController({
+    commands,
+    currentVideo,
+    matchedExternalSubs,
+    subtitleGroups,
+    selectedSubtitleId,
+    setSelectedSubtitleId: (id) => selectedSubtitleId.set(id),
+    showHud,
+  });
 
   function applyAudioChoice(choice: AudioChoice) {
     selectedAudioId.set(choice.id);
@@ -336,6 +258,7 @@ export function PlayerPage(props: PlayerPageProps) {
       if (siblingVideos.length > 0) {
         playlist.set(siblingVideos);
       }
+      void subtitleController.reconcileInitialSubtitle(vid);
     } catch {
       // Non-fatal: continue playing single video without sibling list
     }
@@ -351,10 +274,14 @@ export function PlayerPage(props: PlayerPageProps) {
     loadingStream.set(true);
     buffering.set(true);
     error.set(null);
+    duration.set(0);
+    buffered.set(0);
     mpvSubtitles.set([]);
     mpvAudio.set([]);
+    selectedSubtitleId.set(SUBTITLE_AUTO_ID);
+    selectedAudioId.set("");
     resolution.set("");
-    initialSubtitleApplied = false;
+    subtitleController.resetForVideo(vid.id);
 
     if (explicitResumeSeconds === undefined) {
       urlRetryCount = 0;
@@ -433,13 +360,14 @@ export function PlayerPage(props: PlayerPageProps) {
   }
 
   function seekTo(seconds: number, hudLabel?: string) {
+    const prevPos = position();
     const dur = duration();
     const clamped =
       dur > 0 ? Math.max(0, Math.min(dur, seconds)) : Math.max(0, seconds);
     position.set(clamped);
     commands.seek(clamped);
     if (hudLabel) {
-      showHud(clamped >= position() ? "fastForward" : "rewind", hudLabel);
+      showHud(clamped >= prevPos ? "fastForward" : "rewind", hudLabel);
     }
     keepControlsAwake();
   }
@@ -476,6 +404,10 @@ export function PlayerPage(props: PlayerPageProps) {
     const next = !muted();
     muted.set(next);
     commands.setMuted(next);
+    if (!next && volume() <= 0) {
+      volume.set(50);
+      commands.setVolume(50);
+    }
     showHud(next ? "mute" : "volume", next ? "Muted" : `Volume ${volume()}%`);
     keepControlsAwake();
   }
@@ -546,12 +478,13 @@ export function PlayerPage(props: PlayerPageProps) {
 
   bindPlayerShortcutsAndMediaSession({
     playing,
+    isModalOpen: () => subtitleStudioOpen() || speedOpen() || tracksOpen(),
     onTogglePlay: togglePlay,
     onSeekBy: seekBy,
     onStepVolume: (delta) => setVolumeLevel(volume() + delta, true),
     onToggleMute: toggleMute,
     onToggleFullscreen: toggleFullscreen,
-    onCycleSubtitle: cycleSubtitleTrack,
+    onCycleSubtitle: () => subtitleController.cycleSubtitle(),
     onStepRate: stepRate,
     onEscape: () => {
       if (subtitleStudioOpen()) {
@@ -592,9 +525,13 @@ export function PlayerPage(props: PlayerPageProps) {
 
   function handleSurfacePress(e: PressEvent) {
     keepControlsAwake();
+    if (Date.now() - lastPopoverClosedAt < 120) {
+      return;
+    }
     if (speedOpen() || tracksOpen()) {
       speedOpen.set(false);
       tracksOpen.set(false);
+      lastPopoverClosedAt = Date.now();
       return;
     }
     if (e.clickCount >= 2) {
@@ -641,7 +578,6 @@ export function PlayerPage(props: PlayerPageProps) {
       {/* Video Stage + Interactive Surface + Overlays */}
       <View
         onMouseMove={() => keepControlsAwake()}
-        onWheel={handleSurfaceWheel}
         style={{
           flex: 1,
           position: "relative",
@@ -652,7 +588,6 @@ export function PlayerPage(props: PlayerPageProps) {
       >
         {/* Native libmpv Surface (driven exclusively via commands to avoid prop/command races) */}
         <MpvVideoView
-          subtitleStyleJson={JSON.stringify(subtitleStyleStore.style())}
           onRef={(node) => {
             mpvRef = node;
             commands.setSubtitleStyle(subtitleStyleStore.style());
@@ -676,7 +611,7 @@ export function PlayerPage(props: PlayerPageProps) {
             }
             buffering.set(false);
             playing.set(true);
-            void applyInitialSubtitleForVideo(currentVideo());
+            void subtitleController.reconcileInitialSubtitle(currentVideo());
           }}
           onProgress={(ev) => {
             position.set(ev.position);
@@ -699,7 +634,7 @@ export function PlayerPage(props: PlayerPageProps) {
             if (activeAudio) {
               selectedAudioId.set(audioChoiceId(activeAudio.id));
             }
-            void applyInitialSubtitleForVideo(currentVideo());
+            void subtitleController.reconcileInitialSubtitle(currentVideo());
           }}
           onEnd={(ev) => {
             const vid = currentVideo();
@@ -720,7 +655,8 @@ export function PlayerPage(props: PlayerPageProps) {
             if (urlRetryCount < 1) {
               urlRetryCount += 1;
               showHud("refresh", "Refreshing stream link…");
-              void openVideo(vid, false, position());
+              const resumePos = position() > 0 ? position() : undefined;
+              void openVideo(vid, false, resumePos);
               return;
             }
             buffering.set(false);
@@ -729,9 +665,10 @@ export function PlayerPage(props: PlayerPageProps) {
           }}
         />
 
-        {/* Click / Double-Click Hit Surface over Video (under chrome bars) */}
+        {/* Click / Double-Click / Wheel Hit Surface over Video (under chrome bars & playlist drawer) */}
         <View
           onPress={handleSurfacePress}
+          onWheel={handleSurfaceWheel}
           style={{
             position: "absolute",
             top: 0,
@@ -771,18 +708,22 @@ export function PlayerPage(props: PlayerPageProps) {
           speedOpen={speedOpen()}
           tracksOpen={tracksOpen()}
           onSpeedOpenChange={(open) => {
+            if (!open && speedOpen()) lastPopoverClosedAt = Date.now();
             speedOpen.set(open);
             if (open) tracksOpen.set(false);
           }}
           onTracksOpenChange={(open) => {
+            if (!open && tracksOpen()) lastPopoverClosedAt = Date.now();
             tracksOpen.set(open);
             if (open) speedOpen.set(false);
           }}
           onHoverBarChange={(hover) => hoveringBar.set(hover)}
+          onScrubbingChange={(s) => scrubbing.set(s)}
           onBack={exitPlayer}
           onRetry={() => {
             urlRetryCount = 0;
-            void openVideo(currentVideo(), false, position());
+            const resumePos = position() > 0 ? position() : undefined;
+            void openVideo(currentVideo(), false, resumePos);
           }}
           onTogglePlay={togglePlay}
           onPrev={playPrev}
@@ -791,7 +732,9 @@ export function PlayerPage(props: PlayerPageProps) {
           onVolumeChange={(v) => setVolumeLevel(v, false)}
           onToggleMute={toggleMute}
           onRateChange={setPlaybackRate}
-          onSelectSubtitle={(choice) => void applySubtitleChoice(choice, true)}
+          onSelectSubtitle={(choice) =>
+            void subtitleController.applyChoice(choice, true)
+          }
           onSelectAudio={applyAudioChoice}
           onToggleFullscreen={toggleFullscreen}
           onTogglePlaylist={() => playlistOpen.update((v) => !v)}
@@ -803,6 +746,7 @@ export function PlayerPage(props: PlayerPageProps) {
       {/* Live Subtitle Style Studio Modal */}
       <SubtitleStyleDialog
         open={subtitleStudioOpen()}
+        closeOnEscape={false}
         onClose={() => subtitleStudioOpen.set(false)}
       />
     </View>

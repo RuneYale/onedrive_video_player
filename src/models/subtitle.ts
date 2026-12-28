@@ -1,6 +1,6 @@
 /**
  * [INPUT]: self-contained subtitle appearance style and track-choice domain models
- * [OUTPUT]: exports SubtitleStyle, DEFAULT_SUBTITLE_STYLE, SUBTITLE_COLOR_PRESETS, MpvTrack, SubtitleChoice, AudioChoice, SubtitleChoiceGroups, and normalizeSubtitleStyle
+ * [OUTPUT]: exports SubtitleStyle, DEFAULT_SUBTITLE_STYLE, SUBTITLE_COLOR_PRESETS, MpvTrack, SubtitleChoiceKind, SubtitleChoice, AudioChoice, SubtitleChoiceGroup, SubtitleChoiceGroups, and normalizeSubtitleStyle
  * [POS]: models/ subtitle styling defaults and player track choice contracts shared by SubtitleService and SubtitleStyleStore
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */

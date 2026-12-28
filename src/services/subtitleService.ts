@@ -198,10 +198,29 @@ function getTagSegments(videoBaseName: string, subtitleName: string): string[] |
   return sBase.slice(prefix.length).split(".");
 }
 
+function normalizeLangSegment(seg: string): string {
+  return seg.toLowerCase().replace(/_/g, "-");
+}
+
+function matchLanguageTag(seg: string): string | null {
+  const key = normalizeLangSegment(seg);
+  if (key in LANGUAGE_LABELS) return key;
+  const dash = key.indexOf("-");
+  if (dash > 0) {
+    const primary = key.slice(0, dash);
+    if (primary in LANGUAGE_LABELS) return primary;
+  }
+  return null;
+}
+
 /**
  * Extracts the normalized language tag of `subtitleName` relative to
- * `videoBaseName` (e.g. `"zh-hans"` for `"Movie.zh-Hans.ass"`), or `null`
- * when no recognized tag is present.
+ * `videoBaseName` (e.g. `"zh-hans"` for `"Movie.zh-Hans.ass"` or
+ * `"Movie.zh_Hans.ass"`), or `null` when no recognized tag is present.
+ *
+ * When `"hi"` appears alongside another recognized language tag (e.g.
+ * `"Movie.hi.en.srt"`), the other language wins so `"hi"` is treated as the
+ * hearing-impaired (SDH) qualifier rather than Hindi.
  */
 export function resolveSubtitleLanguageTag(
   videoBaseName: string,
@@ -210,16 +229,17 @@ export function resolveSubtitleLanguageTag(
   const segments = getTagSegments(videoBaseName, subtitleName);
   if (!segments) return null;
 
+  let sawHi = false;
   for (const seg of segments) {
-    const key = seg.toLowerCase();
-    if (key in LANGUAGE_LABELS) return key;
-    const dash = key.indexOf("-");
-    if (dash > 0) {
-      const primary = key.slice(0, dash);
-      if (primary in LANGUAGE_LABELS) return primary;
+    const matched = matchLanguageTag(seg);
+    if (!matched) continue;
+    if (matched === "hi") {
+      sawHi = true;
+      continue;
     }
+    return matched;
   }
-  return null;
+  return sawHi ? "hi" : null;
 }
 
 /**
@@ -252,19 +272,13 @@ export function resolveSubtitleLanguage(
   return label;
 }
 
-/** Maps a raw ISO 639-1 / 639-2 / regional code (e.g. `"eng"`, `"zh-Hans"`) to a display name. */
+/** Maps a raw ISO 639-1 / 639-2 / regional code (e.g. `"eng"`, `"zh-Hans"`, `"zh_CN"`) to a display name. */
 export function resolveLanguageCodeName(
   code: string | null | undefined,
 ): string | null {
   if (!code) return null;
-  const key = code.toLowerCase();
-  if (key in LANGUAGE_LABELS) return LANGUAGE_LABELS[key];
-  const dash = key.indexOf("-");
-  if (dash > 0) {
-    const primary = key.slice(0, dash);
-    if (primary in LANGUAGE_LABELS) return LANGUAGE_LABELS[primary];
-  }
-  return null;
+  const matched = matchLanguageTag(code);
+  return matched ? LANGUAGE_LABELS[matched] : null;
 }
 
 /**
@@ -307,9 +321,17 @@ export function pickSubtitleForAutoLoad(
       tier = 3;
     }
 
-    const subBase = getBaseName(sub.name);
-    const forcedPenalty = tag !== null && subBase.endsWith(".forced") ? 1 : 0;
-    const sdhPenalty = subBase.endsWith(".sdh") ? 1 : 0;
+    const segments = getTagSegments(videoBase, sub.name);
+    let forcedPenalty = 0;
+    let sdhPenalty = 0;
+    if (segments) {
+      const isHindi = tag === "hi" || tag === "hin";
+      for (const seg of segments) {
+        const key = seg.toLowerCase();
+        if (key === "forced") forcedPenalty = 1;
+        if (key === "sdh" || (!isHindi && key === "hi")) sdhPenalty = 1;
+      }
+    }
 
     const isBetter =
       best === null ||

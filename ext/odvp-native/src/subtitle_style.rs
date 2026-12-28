@@ -1,4 +1,4 @@
-/**
+/*!
  * [INPUT]: depends on serde_json::Value
  * [OUTPUT]: exports subtitle_style_to_mpv_props() converting SubtitleStyle JSON to libmpv subtitle property pairs
  * [POS]: pure cross-platform subtitle appearance mapper shared by mpv_worker inside ext/odvp-native
@@ -17,7 +17,7 @@ pub(crate) fn subtitle_style_to_mpv_props(style: &JsonValue) -> Vec<(&'static st
         .and_then(JsonValue::as_f64)
         .filter(|v| v.is_finite() && *v > 0.0)
         .unwrap_or(30.0);
-    let mpv_font_size = ((font_size * 2.0) / 3.0).round().max(8.0) as i64;
+    let mpv_font_size = ((font_size * 2.0) / 3.0).round().clamp(8.0, 200.0) as i64;
 
     let is_bold = style
         .get("bold")
@@ -68,18 +68,25 @@ pub(crate) fn subtitle_style_to_mpv_props(style: &JsonValue) -> Vec<(&'static st
         .and_then(parse_color_to_mpv_argb)
         .unwrap_or_else(|| "#FF000000".to_owned());
 
+    let sub_border_style = if show_bg {
+        "background-box"
+    } else {
+        "outline-and-shadow"
+    };
+
     vec![
         ("sub-font-size", mpv_font_size.to_string()),
         ("sub-bold", if is_bold { "yes" } else { "no" }.to_owned()),
         ("sub-color", sub_color),
         ("sub-back-color", sub_back_color),
+        ("sub-border-style", sub_border_style.to_owned()),
         ("sub-border-size", sub_border_size),
         ("sub-border-color", sub_border_color),
     ]
 }
 
-/// Parses a JSON color value (u32 ARGB, `#RRGGBB`, `#AARRGGBB`, `rgb(...)`, `rgba(...)`)
-/// into mpv's `#AARRGGBB` hex notation.
+/// Parses a JSON color value (u32 ARGB, `#RGB`, `#RRGGBB`, `#AARRGGBB` matching
+/// `src/models/subtitle.ts`, `rgb(...)`, `rgba(...)`) into mpv's `#AARRGGBB` notation.
 fn parse_color_to_mpv_argb(val: &JsonValue) -> Option<String> {
     if let Some(num) = val.as_u64() {
         return Some(format!("#{:08X}", num as u32));
@@ -119,11 +126,18 @@ fn parse_color_to_mpv_argb(val: &JsonValue) -> Option<String> {
     if parts.len() != 3 && parts.len() != 4 {
         return None;
     }
-    let r: u8 = parts[0].parse::<f64>().ok()?.clamp(0.0, 255.0).round() as u8;
-    let g: u8 = parts[1].parse::<f64>().ok()?.clamp(0.0, 255.0).round() as u8;
-    let b: u8 = parts[2].parse::<f64>().ok()?.clamp(0.0, 255.0).round() as u8;
+    let parse_chan = |s: &str| -> Option<u8> {
+        let v = s.parse::<f64>().ok()?;
+        v.is_finite().then_some(v.clamp(0.0, 255.0).round() as u8)
+    };
+    let r = parse_chan(parts[0])?;
+    let g = parse_chan(parts[1])?;
+    let b = parse_chan(parts[2])?;
     let a: u8 = if parts.len() == 4 {
         let af = parts[3].parse::<f64>().ok()?;
+        if !af.is_finite() {
+            return None;
+        }
         if af <= 1.0 {
             (af.clamp(0.0, 1.0) * 255.0).round() as u8
         } else {
@@ -195,5 +209,19 @@ mod tests {
         assert_eq!(map["sub-font-size"], "8");
         assert_eq!(map["sub-bold"], "no");
         assert_eq!(map["sub-back-color"], "#80102030");
+        assert_eq!(map["sub-border-style"], "background-box");
+    }
+
+    #[test]
+    fn rejects_non_finite_rgba_and_clamps_extreme_font_size() {
+        let input = json!({
+            "fontSize": 9999.0,
+            "color": "rgba(10, 20, 30, NaN)",
+            "showBackground": false
+        });
+        let map: HashMap<_, _> = subtitle_style_to_mpv_props(&input).into_iter().collect();
+        assert_eq!(map["sub-font-size"], "200");
+        assert_eq!(map["sub-color"], "#FFFFFFFF");
+        assert_eq!(map["sub-border-style"], "outline-and-shadow");
     }
 }

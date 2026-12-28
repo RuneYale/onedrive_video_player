@@ -1,5 +1,5 @@
 # theme/
-> L2 | Parent: ../../GEMINI.md
+> L2 | Parent: ../GEMINI.md
 
 Member list
 - `glyphs.ts`: Registers `assets/fonts/smartisan_glyphs.ttf` via asset import and `registerFont`, exports `GLYPH_FONT_FAMILY`, `ensureGlyphFont()`, `SGlyphs` Unicode map, and `SGlyphName` type.

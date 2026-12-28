@@ -104,10 +104,10 @@ export function PlayerSeekBar(props: PlayerSeekBarProps) {
             left: Math.max(
               0,
               Math.min(
-                Math.max(0, barWidth() - 56),
+                Math.max(0, barWidth() - 72),
                 (dragging()
                   ? (playedPercent() / 100) * barWidth()
-                  : (hoverX() ?? 0)) - 28,
+                  : (hoverX() ?? 0)) - 36,
               ),
             ),
             paddingHorizontal: 8,

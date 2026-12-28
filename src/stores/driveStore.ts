@@ -133,6 +133,13 @@ export function createDriveStore(graph: GraphService = graphService): DriveStore
   }
 
   async function openFolder(target: DriveItem | DriveFolder): Promise<void> {
+    const currentTop = currentFolder();
+    if (currentTop && currentTop.id === target.id) {
+      if (!loading()) {
+        await refresh();
+      }
+      return;
+    }
     const folder: DriveFolder = { id: target.id, name: target.name };
     const cached = touchCache(folder.id);
     const snapshot: DriveSnapshot = { folder, items: cached ?? [] };
@@ -142,13 +149,19 @@ export function createDriveStore(graph: GraphService = graphService): DriveStore
   async function goBack(): Promise<void> {
     const current = stack();
     if (current.length <= 1) return;
-    await enter(current.slice(0, current.length - 1));
+    const nextStack = current.slice(0, current.length - 1);
+    const target = nextStack[nextStack.length - 1];
+    const cached = touchCache(target.folder.id);
+    await enter(cached ? replaceLast(nextStack, cached) : nextStack);
   }
 
   async function jumpTo(stackIndex: number): Promise<void> {
     const current = stack();
     if (stackIndex < 0 || stackIndex >= current.length - 1) return;
-    await enter(current.slice(0, stackIndex + 1));
+    const nextStack = current.slice(0, stackIndex + 1);
+    const target = nextStack[nextStack.length - 1];
+    const cached = touchCache(target.folder.id);
+    await enter(cached ? replaceLast(nextStack, cached) : nextStack);
   }
 
   async function refresh(): Promise<void> {

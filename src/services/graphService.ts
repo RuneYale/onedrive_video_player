@@ -20,6 +20,8 @@ import { graphFetch, type GraphFetcher } from "./httpClient.ts";
 
 const CHILDREN_SELECT =
   "id,name,size,lastModifiedDateTime,parentReference,folder,file";
+const GRAPH_ORIGIN_PREFIX = "https://graph.microsoft.com/";
+const MAX_LIST_PAGES = 100;
 
 async function readJsonSafe(response: Response): Promise<Record<string, unknown> | null> {
   try {
@@ -60,8 +62,11 @@ export class GraphService {
 
     let response = await this.fetchFirstPage(path);
     const rawItems: Record<string, unknown>[] = [];
+    const seenNextLinks = new Set<string>();
+    let pageCount = 0;
 
     while (true) {
+      pageCount++;
       const data = await readJsonSafe(response);
       if (!response.ok || !data) {
         throw appErrorFromHttpStatus(response.status, data);
@@ -80,6 +85,16 @@ export class GraphService {
       if (typeof nextLink !== "string" || nextLink.length === 0) {
         break;
       }
+      if (!nextLink.startsWith(GRAPH_ORIGIN_PREFIX)) {
+        throw new UnknownError(
+          "OneDrive returned an invalid pagination link.",
+          `unexpected nextLink origin: ${nextLink}`,
+        );
+      }
+      if (pageCount >= MAX_LIST_PAGES || seenNextLinks.has(nextLink)) {
+        break;
+      }
+      seenNextLinks.add(nextLink);
       response = await this.fetcher(nextLink, { method: "GET" });
     }
 

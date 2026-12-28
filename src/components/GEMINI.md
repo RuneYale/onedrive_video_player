@@ -1,5 +1,5 @@
 # components/
-> L2 | Parent: ../../GEMINI.md
+> L2 | Parent: ../GEMINI.md
 
 Member list
 - `SGlyph.tsx`: Renders SmartisanGlyphs font glyphs (`SGlyphName`) with optional spin animation.

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: self-contained domain error hierarchy with no runtime dependencies
- * [OUTPUT]: exports AppError hierarchy, SessionExpiredError, DeviceCode* errors, and error mappers
+ * [OUTPUT]: exports AppErrorCode, AppError hierarchy, SessionExpiredError, DeviceCode* errors, and error mappers
  * [POS]: models/ unified failure taxonomy shared by auth, HTTP, Graph, and reactive stores
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
@@ -205,7 +205,16 @@ export function toAppError(error: unknown): AppError {
       lower.includes("offline") ||
       lower.includes("dns") ||
       lower.includes("econn") ||
-      lower.includes("timeout")
+      lower.includes("timeout") ||
+      lower.includes("timed out") ||
+      lower.includes("connection refused") ||
+      lower.includes("connection reset") ||
+      lower.includes("error sending request") ||
+      lower.includes("broken pipe") ||
+      lower.includes("tls") ||
+      lower.includes("certificate") ||
+      lower.includes("hyper") ||
+      lower.includes("socket")
     ) {
       return new NetworkError(undefined, error.message);
     }

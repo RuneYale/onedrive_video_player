@@ -1,11 +1,11 @@
 /**
- * [INPUT]: depends on mount, View, Text, signal from nsh; depends on Window from nsh/desktop; depends on AppInfo from ./src/config/app; depends on ensureGlyphFont from ./src/theme/glyphs; depends on palette, SHair, SRadii from ./src/theme/smartisan; depends on authStore, folderStore, playbackStore, subtitleStyleStore, desktopUiStore from ./src/stores/; depends on DesktopTitleBar, SGlyph, ToastHost from ./src/components/; depends on DesktopShell, LoginPage, PlayerPage from ./src/pages/
+ * [INPUT]: depends on mount, View, Text, signal, effect from nsh; depends on Window from nsh/desktop; depends on AppInfo from ./src/config/app; depends on ensureGlyphFont from ./src/theme/glyphs; depends on palette, SHair, SRadii from ./src/theme/smartisan; depends on authStore, folderStore, playbackStore, subtitleStyleStore, desktopUiStore from ./src/stores/; depends on DesktopTitleBar, SGlyph, ToastHost from ./src/components/; depends on DesktopShell, LoginPage, PlayerPage from ./src/pages/
  * [OUTPUT]: mounts the root OneDrive Video Player Windows desktop Window with font bootstrap, store initialization, auth/player routing, and global ToastHost
  * [POS]: NSH application entry point (nsh.json "entry")
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
-import { Text, View, mount, signal } from "nsh";
+import { Text, View, effect, mount, signal } from "nsh";
 import { Window } from "nsh/desktop";
 import { AppInfo } from "./src/config/app";
 import { DesktopTitleBar } from "./src/components/DesktopTitleBar";
@@ -86,9 +86,21 @@ function CheckingSplash() {
 function App() {
   const activePlayer = signal<PlayerLaunchRequest | null>(null);
 
+  // Clear active playback state whenever auth leaves signedIn (sign-out or session expiry)
+  effect(() => {
+    if (authStore.phase() !== "signedIn") {
+      activePlayer.set(null);
+    }
+  });
+
+  // Flush any debounced subtitle style edits when the root App unmounts
+  effect(() => () => {
+    void subtitleStyleStore.flush();
+  });
+
   // Register SmartisanGlyphs font and hydrate all stores on startup
-  void ensureGlyphFont();
-  void Promise.all([
+  void ensureGlyphFont().catch(() => {});
+  void Promise.allSettled([
     desktopUiStore.load(),
     subtitleStyleStore.load(),
     playbackStore.load(),

@@ -136,6 +136,7 @@ export function PlayerSpeedPopover(props: PlayerSpeedPopoverProps) {
     <Popover
       open={props.open}
       onOpenChange={(e) => props.onOpenChange(e.open)}
+      closeOnEscape={false}
       placement="top"
       align="end"
       offset={10}
@@ -222,6 +223,7 @@ export function PlayerTrackPopover(props: PlayerTrackPopoverProps) {
     <Popover
       open={props.open}
       onOpenChange={(e) => props.onOpenChange(e.open)}
+      closeOnEscape={false}
       placement="top"
       align="end"
       offset={10}
