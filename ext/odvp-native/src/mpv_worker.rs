@@ -386,11 +386,11 @@ fn configure_mpv(mpv: &MpvClient) {
         ("cache-pause", "yes"),
         ("cache-pause-initial", "yes"),
         // Buffer at least 3s after an underrun instead of mpv's 1s default; paired with
-        // the 6-worker local Range prefetch proxy this eliminates play/buffer oscillation.
+        // the 10-worker local Range prefetch proxy this eliminates play/buffer oscillation.
         ("cache-pause-wait", "3"),
-        ("demuxer-readahead-secs", "60"),
-        ("demuxer-max-bytes", "128MiB"),
-        ("demuxer-max-back-bytes", "32MiB"),
+        ("demuxer-readahead-secs", "120"),
+        ("demuxer-max-bytes", "256MiB"),
+        ("demuxer-max-back-bytes", "64MiB"),
         ("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5"),
         ("network-timeout", "20"),
         ("force-seekable", "yes"),

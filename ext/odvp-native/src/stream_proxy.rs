@@ -15,11 +15,12 @@ use std::time::Duration;
 
 use ureq::Agent;
 
-const CHUNK_SIZE: u64 = 2 * 1024 * 1024; // 2 MiB per concurrent Range request
-const PREFETCH_WORKERS: usize = 6;
-const PREFETCH_AHEAD_CHUNKS: u64 = 16; // 32 MiB read-ahead window
-const MAX_CACHED_CHUNKS: usize = 32; // 64 MiB hard memory cap per session
-const CHUNK_MAX_RETRIES: usize = 3;
+const CHUNK_SIZE: u64 = 2 * 1024 * 1024; // 2 MiB per concurrent Range request (fast seek + high throughput)
+const PREFETCH_WORKERS: usize = 10;
+const PREFETCH_AHEAD_CHUNKS: u64 = 48; // 96 MiB read-ahead sliding window
+const MAX_CACHED_CHUNKS: usize = 96; // 192 MiB hard memory cap per session
+const CHUNK_MAX_RETRIES: usize = 4;
+const MAX_RETRY_AFTER_MS: u64 = 10_000;
 const UPSTREAM_USER_AGENT: &str = "OneDriveVideoPlayer/2.0";
 
 // ============================================================================
@@ -467,12 +468,17 @@ impl StreamSession {
         if chunk_idx >= self.total_chunks {
             return Err("chunk index out of range".to_owned());
         }
-        self.cursor_chunk.store(chunk_idx, Ordering::Release);
+        let prev_cursor = self.cursor_chunk.swap(chunk_idx, Ordering::AcqRel);
 
         let mut st = self
             .state
             .lock()
             .map_err(|_| "cache lock poisoned".to_owned())?;
+
+        // On a large seek jump, drop stale urgent requests so all workers pivot to the new target.
+        if chunk_idx.abs_diff(prev_cursor) > 4 {
+            st.urgent.clear();
+        }
 
         loop {
             if self.cancelled.load(Ordering::Acquire) {
@@ -578,10 +584,18 @@ impl StreamSession {
             }
             match self.fetch_range_once(&range_header, expected_len) {
                 Ok(buf) => return Ok(buf),
-                Err(err) => {
+                Err(FetchChunkErr::RateLimited { status, retry_after_ms }) => {
+                    last_err = format!("upstream rate-limited (HTTP {status}) for {range_header}");
+                    if attempt + 1 < CHUNK_MAX_RETRIES {
+                        let fallback_ms = 500u64.saturating_mul(1 << attempt);
+                        let delay_ms = retry_after_ms.unwrap_or(fallback_ms).min(MAX_RETRY_AFTER_MS);
+                        self.sleep_cancellable(delay_ms);
+                    }
+                }
+                Err(FetchChunkErr::Other(err)) => {
                     last_err = err;
                     if attempt + 1 < CHUNK_MAX_RETRIES {
-                        thread::sleep(Duration::from_millis(200 * (1 << attempt)));
+                        self.sleep_cancellable(200u64.saturating_mul(1 << attempt));
                     }
                 }
             }
@@ -589,18 +603,44 @@ impl StreamSession {
         Err(last_err)
     }
 
-    fn fetch_range_once(&self, range_header: &str, expected_len: usize) -> Result<Vec<u8>, String> {
+    fn sleep_cancellable(&self, total_ms: u64) {
+        let mut remaining = total_ms;
+        while remaining > 0 && !self.cancelled.load(Ordering::Acquire) {
+            let step = remaining.min(100);
+            thread::sleep(Duration::from_millis(step));
+            remaining -= step;
+        }
+    }
+
+    fn fetch_range_once(
+        &self,
+        range_header: &str,
+        expected_len: usize,
+    ) -> Result<Vec<u8>, FetchChunkErr> {
         let mut resp = self
             .agent
             .get(&self.url)
             .header("Range", range_header)
             .header("User-Agent", UPSTREAM_USER_AGENT)
             .call()
-            .map_err(|e| format!("HTTP Range request failed: {e}"))?;
+            .map_err(|e| FetchChunkErr::Other(format!("HTTP Range request failed: {e}")))?;
 
         let status = resp.status().as_u16();
+        if status == 429 || status == 503 {
+            let retry_after_ms = resp
+                .headers()
+                .get("retry-after")
+                .and_then(|v| v.to_str().ok())
+                .and_then(parse_retry_after_ms);
+            return Err(FetchChunkErr::RateLimited {
+                status,
+                retry_after_ms,
+            });
+        }
         if status != 206 && status != 200 {
-            return Err(format!("upstream returned HTTP {status} for {range_header}"));
+            return Err(FetchChunkErr::Other(format!(
+                "upstream returned HTTP {status} for {range_header}"
+            )));
         }
 
         let mut reader = resp.body_mut().as_reader();
@@ -608,7 +648,7 @@ impl StreamSession {
         let mut scratch = [0u8; 64 * 1024];
         loop {
             if self.cancelled.load(Ordering::Acquire) {
-                return Err("cancelled".to_owned());
+                return Err(FetchChunkErr::Other("cancelled".to_owned()));
             }
             match reader.read(&mut scratch) {
                 Ok(0) => break,
@@ -623,14 +663,27 @@ impl StreamSession {
                     }
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(e) => return Err(format!("chunk body read error: {e}")),
+                Err(e) => return Err(FetchChunkErr::Other(format!("chunk body read error: {e}"))),
             }
         }
         if out.is_empty() {
-            return Err("empty chunk body".to_owned());
+            return Err(FetchChunkErr::Other("empty chunk body".to_owned()));
         }
         Ok(out)
     }
+}
+
+enum FetchChunkErr {
+    RateLimited {
+        status: u16,
+        retry_after_ms: Option<u64>,
+    },
+    Other(String),
+}
+
+fn parse_retry_after_ms(header: &str) -> Option<u64> {
+    let secs = header.trim().parse::<u64>().ok()?;
+    Some(secs.saturating_mul(1000).min(MAX_RETRY_AFTER_MS))
 }
 
 fn touch_lru(order: &mut VecDeque<u64>, idx: u64) {
@@ -846,6 +899,10 @@ mod tests {
         assert_eq!(parse_http_range("bytes=-100", 1000), Some((900, 999)));
         assert_eq!(parse_http_range("bytes=900-5000", 1000), Some((900, 999)));
         assert_eq!(parse_http_range("bytes=1000-", 1000), None);
+
+        assert_eq!(parse_retry_after_ms("3"), Some(3000));
+        assert_eq!(parse_retry_after_ms("60"), Some(MAX_RETRY_AFTER_MS));
+        assert_eq!(parse_retry_after_ms("invalid"), None);
     }
 
     #[test]
