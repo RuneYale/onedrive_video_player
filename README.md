@@ -1,6 +1,6 @@
 # OneDrive Video Player
 
-A Windows desktop OneDrive video player built with **Native Shell (NSH 0.11.0)**, **TypeScript/TSX**, and a **Rust native extension (`ext/odvp-native`)** delivering zero-copy **DirectComposition + DXGI SwapChain + ANGLE EGL + libmpv** playback with a **Smartisan OS** desktop UI.
+A Windows desktop OneDrive video player built with **Native Shell (NSH 0.11.1)**, **TypeScript/TSX**, and a **Rust native extension (`ext/odvp-native`)** delivering zero-copy **DirectComposition + DXGI SwapChain + ANGLE EGL + libmpv** playback with a **Smartisan OS** desktop UI.
 
 ## Features
 

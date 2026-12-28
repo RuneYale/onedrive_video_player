@@ -1,5 +1,5 @@
 # OneDrive Video Player - Native Shell (NSH) Windows desktop OneDrive video player
-Native Shell (NSH) 0.11.0 + TypeScript/TSX (QuickJS) + Rust 2024 (`ext/odvp-native`) + DirectComposition / DXGI SwapChain / ANGLE EGL + libmpv + Windows DPAPI + Smartisan OS UI
+Native Shell (NSH) 0.11.1 + TypeScript/TSX (QuickJS) + Rust 2024 (`ext/odvp-native`) + DirectComposition / DXGI SwapChain / ANGLE EGL + libmpv + Windows DPAPI + Smartisan OS UI
 
 <directory>
 src/ - NSH TSX application source (10 subdirectories: config, i18n, models, services, stores, utils, theme, components, player, pages)
