@@ -17,6 +17,7 @@ import { type KeyValueStorage, nshStorageAdapter } from "./storageAdapter.ts";
 // ============================================================================
 
 export const TOKEN_STORAGE_KEYS = {
+  bundle: "odvp_secret_bundle_v1",
   accessToken: "odvp_secret_odvp_access_token",
   refreshToken: "odvp_secret_odvp_refresh_token",
   expiresAt: "odvp_secret_odvp_expires_at",
@@ -83,16 +84,10 @@ export class TokenStorage {
 
       if (secretStore) {
         try {
-          const encAccess = secretStore.protect(tokens.accessToken);
-          const encRefresh = secretStore.protect(tokens.refreshToken);
-          const encExpires = secretStore.protect(tokens.expiresAt);
-          if (encAccess !== null && encRefresh !== null && encExpires !== null) {
-            await this.storage.setItem(TOKEN_STORAGE_KEYS.accessToken, encAccess);
-            await this.storage.setItem(
-              TOKEN_STORAGE_KEYS.refreshToken,
-              encRefresh,
-            );
-            await this.storage.setItem(TOKEN_STORAGE_KEYS.expiresAt, encExpires);
+          const encBundle = secretStore.protect(JSON.stringify(tokens));
+          if (encBundle !== null) {
+            await this.storage.setItem(TOKEN_STORAGE_KEYS.bundle, encBundle);
+            await this.removeLegacySecretKeys();
             this.memoryFallback = null;
             persistedEncrypted = true;
           }
@@ -120,13 +115,49 @@ export class TokenStorage {
     });
   }
 
-  /** Loads and decrypts stored tokens, or returns `null` if absent/corrupt. */
+  /** Loads and decrypts stored tokens (single DPAPI bundle with legacy 3-key migration), or returns `null`. */
   async load(): Promise<AuthTokens | null> {
     if (this.writeQueue) await this.writeQueue;
     if (this.memoryFallback) {
       return { ...this.memoryFallback };
     }
 
+    const encBundle = await this.storage.getItem(TOKEN_STORAGE_KEYS.bundle);
+    if (encBundle) {
+      const secretStore = await this.resolveSecretStore();
+      if (!secretStore) {
+        this.warnFallbackOnce();
+        return null;
+      }
+      try {
+        const plain = secretStore.unprotect(encBundle);
+        if (plain) {
+          const parsed: unknown = JSON.parse(plain);
+          if (parsed && typeof parsed === "object") {
+            const rec = parsed as Record<string, unknown>;
+            const accessToken = rec["accessToken"];
+            const refreshToken = rec["refreshToken"];
+            const expiresAt = rec["expiresAt"];
+            if (
+              typeof accessToken === "string" &&
+              accessToken.length > 0 &&
+              typeof refreshToken === "string" &&
+              refreshToken.length > 0 &&
+              typeof expiresAt === "string" &&
+              Number.isFinite(Date.parse(expiresAt))
+            ) {
+              return { accessToken, refreshToken, expiresAt };
+            }
+          }
+        }
+      } catch {
+        // Fall through to purge corrupt bundle.
+      }
+      await this.enqueue(() => this.removeSecretKeys());
+      return null;
+    }
+
+    // Legacy 3-key fallback & transparent migration to single DPAPI bundle.
     const [encAccess, encRefresh, encExpires] = await Promise.all([
       this.storage.getItem(TOKEN_STORAGE_KEYS.accessToken),
       this.storage.getItem(TOKEN_STORAGE_KEYS.refreshToken),
@@ -155,7 +186,20 @@ export class TokenStorage {
         await this.enqueue(() => this.removeSecretKeys());
         return null;
       }
-      return { accessToken, refreshToken, expiresAt };
+      const migrated: AuthTokens = { accessToken, refreshToken, expiresAt };
+      // Silently migrate to single bundle so subsequent boots need only 1 DPAPI call.
+      void this.enqueue(async () => {
+        try {
+          const nextBundle = secretStore.protect(JSON.stringify(migrated));
+          if (nextBundle !== null) {
+            await this.storage.setItem(TOKEN_STORAGE_KEYS.bundle, nextBundle);
+            await this.removeLegacySecretKeys();
+          }
+        } catch {
+          // Best-effort migration; legacy keys remain intact on failure.
+        }
+      });
+      return migrated;
     } catch {
       // Corrupt or different-user DPAPI blob: purge stale ciphertext and treat as signed out.
       await this.enqueue(() => this.removeSecretKeys());
@@ -200,11 +244,18 @@ export class TokenStorage {
     });
   }
 
-  private async removeSecretKeys(): Promise<void> {
+  private async removeLegacySecretKeys(): Promise<void> {
     await Promise.all([
       this.storage.removeItem(TOKEN_STORAGE_KEYS.accessToken),
       this.storage.removeItem(TOKEN_STORAGE_KEYS.refreshToken),
       this.storage.removeItem(TOKEN_STORAGE_KEYS.expiresAt),
+    ]);
+  }
+
+  private async removeSecretKeys(): Promise<void> {
+    await Promise.all([
+      this.storage.removeItem(TOKEN_STORAGE_KEYS.bundle),
+      this.removeLegacySecretKeys(),
     ]);
   }
 

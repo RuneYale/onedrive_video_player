@@ -88,7 +88,7 @@ impl SharedState {
         let guard = self.swap_slot.lock().ok()?;
         let (guard, _) = self
             .swap_ready
-            .wait_timeout_while(guard, Duration::from_millis(400), |s| {
+            .wait_timeout_while(guard, Duration::from_millis(50), |s| {
                 matches!(s, SwapInit::Pending)
             })
             .ok()?;
@@ -191,7 +191,7 @@ fn run_worker_inner(
     // Wake the UI thread once so lazy visual binding runs immediately if visual() timed out.
     ctx.redraw();
 
-    let mpv_lib = MpvLib::load(&mpv_path)?;
+    let mpv_lib = MpvLib::load_cached(&mpv_path)?;
     let mut mpv = MpvClient::create(mpv_lib)?;
     mpv.bind_wakeup(shared.wakeup.clone());
     configure_mpv(&mpv);
@@ -287,7 +287,7 @@ fn run_worker_inner(
         let mut timeout = if shared.needs_render.load(Ordering::Acquire) || force_redraw {
             0.0
         } else {
-            0.05
+            0.25
         };
         while let Some(ev) = mpv.wait_event(timeout) {
             timeout = 0.0;
@@ -385,12 +385,18 @@ fn configure_mpv(mpv: &MpvClient) {
         ("cache", "yes"),
         ("cache-pause", "yes"),
         ("cache-pause-initial", "yes"),
-        // Buffer at least 3s after an underrun instead of mpv's 1s default; paired with
-        // the 10-worker local Range prefetch proxy this eliminates play/buffer oscillation.
-        ("cache-pause-wait", "3"),
+        // Start playback rapidly once 0.5s is demuxed; the 10-worker local Range proxy
+        // already maintains a 96 MiB read-ahead window so mpv does not need a 3s stall.
+        ("cache-pause-wait", "0.5"),
         ("demuxer-readahead-secs", "120"),
         ("demuxer-max-bytes", "256MiB"),
         ("demuxer-max-back-bytes", "64MiB"),
+        // Faster MKV/MP4 header probing and low-latency accurate seeking.
+        ("demuxer-lavf-probesize", "2097152"),
+        ("demuxer-lavf-analyzeduration", "1.5"),
+        ("hr-seek", "yes"),
+        ("hr-seek-framedrop", "yes"),
+        ("vd-lavc-fast", "yes"),
         ("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5"),
         ("network-timeout", "20"),
         ("force-seekable", "yes"),

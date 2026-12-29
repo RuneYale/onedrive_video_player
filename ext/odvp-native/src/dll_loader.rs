@@ -1,12 +1,14 @@
 /*!
- * [INPUT]: depends on nsh_core::prelude::module, serde, serde_json, log, and libloading
- * [OUTPUT]: exports #[module] MpvRuntime::probe() and internal NativeDllPaths / load_library_path helpers
- * [POS]: dynamic DLL discovery and loading layer for libmpv-2.dll, libEGL.dll, and libGLESv2.dll inside ext/odvp-native
+ * [INPUT]: depends on nsh_core::prelude::module, serde, serde_json, log, libloading, crate::mpv_ffi, and crate::stream_proxy
+ * [OUTPUT]: exports #[module] MpvRuntime (probe, prewarm_url) and internal cached NativeDllPaths / load_library_path helpers
+ * [POS]: dynamic DLL discovery, startup warm-loader, and stream pre-warm entry for libmpv-2.dll, libEGL.dll, and libGLESv2.dll inside ext/odvp-native
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
 use std::env;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use std::thread;
 
 use libloading::Library;
 use nsh_core::prelude::*;
@@ -82,8 +84,15 @@ pub struct MpvRuntime;
 impl MpvRuntime {
     /// Probes for `libmpv-2.dll`, `libEGL.dll`, and `libGLESv2.dll` and returns
     /// a JSON report: `{ available, mpvPath?, eglPath?, glesPath?, error? }`.
+    /// When all DLLs are present, kicks off async background warmup of `libmpv` and
+    /// the local stream proxy so the first video open has zero DLL/socket cold start.
     pub fn probe() -> String {
         let paths = probe_dlls();
+        if paths.is_complete()
+            && let Some(mpv_path) = paths.mpv_path.clone()
+        {
+            warm_up_runtime_async(mpv_path);
+        }
         let report = ProbeReport {
             available: paths.is_complete(),
             mpv_path: paths.mpv_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
@@ -95,6 +104,24 @@ impl MpvRuntime {
             r#"{"available":false,"error":"Failed to serialize probe report"}"#.to_owned()
         })
     }
+
+    /// Pre-warms an HTTP(S) media download URL in the local Range prefetch proxy
+    /// (head probe + MKV tail Cues + initial sliding window) off the UI thread.
+    pub fn prewarm_url(url: String) {
+        crate::stream_proxy::prewarm_stream_url(&url);
+    }
+}
+
+fn warm_up_runtime_async(mpv_path: PathBuf) {
+    static WARMED: OnceLock<()> = OnceLock::new();
+    WARMED.get_or_init(|| {
+        let _ = thread::Builder::new()
+            .name("odvp-runtime-warmup".to_owned())
+            .spawn(move || {
+                crate::stream_proxy::warm_start_proxy();
+                let _ = crate::mpv_ffi::MpvLib::load_cached(&mpv_path);
+            });
+    });
 }
 
 /// Collects candidate search directories in strict priority order:
@@ -149,10 +176,19 @@ fn build_search_dirs(
     dirs
 }
 
-/// Probes the process environment and filesystem for the three required DLLs.
+/// Probes the process environment and filesystem for the three required DLLs,
+/// caching the resolved paths once all three DLLs are found.
 pub(crate) fn probe_dlls() -> NativeDllPaths {
+    static CACHED: OnceLock<NativeDllPaths> = OnceLock::new();
+    if let Some(paths) = CACHED.get() {
+        return paths.clone();
+    }
     let dirs = collect_search_dirs();
-    probe_in_dirs(&dirs)
+    let found = probe_in_dirs(&dirs);
+    if found.is_complete() {
+        let _ = CACHED.set(found.clone());
+    }
+    found
 }
 
 fn probe_in_dirs(dirs: &[PathBuf]) -> NativeDllPaths {

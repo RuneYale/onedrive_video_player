@@ -82,6 +82,7 @@ export class PlaybackProgressService {
   private readonly storage: KeyValueStorage;
   private readonly nowFn: () => Date;
   private queue: Promise<void> | null = null;
+  private cachedEntries: Record<string, PlaybackProgressEntry> | null = null;
 
   constructor(
     storage: KeyValueStorage = nshStorageAdapter,
@@ -113,15 +114,28 @@ export class PlaybackProgressService {
     })();
   }
 
-  /** Returns all stored resume entries, waiting for any in-flight mutation first. */
+  private async ensureLoadedUnlocked(): Promise<
+    Record<string, PlaybackProgressEntry>
+  > {
+    if (this.cachedEntries !== null) {
+      return this.cachedEntries;
+    }
+    const loaded = await this.readAllUnlocked();
+    this.cachedEntries = loaded;
+    return loaded;
+  }
+
+  /** Returns all stored resume entries (from in-memory cache after first load). */
   async all(): Promise<Record<string, PlaybackProgressEntry>> {
     if (this.queue) await this.queue;
-    return this.readAllUnlocked();
+    const entries = await this.ensureLoadedUnlocked();
+    return { ...entries };
   }
 
   /** Returns the stored progress entry for `itemId`, or `null` if absent. */
   async get(itemId: string): Promise<PlaybackProgressEntry | null> {
-    const entries = await this.all();
+    if (this.queue) await this.queue;
+    const entries = await this.ensureLoadedUnlocked();
     return entries[itemId] ?? null;
   }
 
@@ -147,7 +161,7 @@ export class PlaybackProgressService {
         : 0;
 
     return this.enqueue(async () => {
-      const entries = await this.readAllUnlocked();
+      const entries = await this.ensureLoadedUnlocked();
       const existing = entries[itemId];
       const size = metadata?.size ?? existing?.size;
       const next: PlaybackProgressEntry = {
@@ -180,7 +194,7 @@ export class PlaybackProgressService {
   /** Removes a single item's resume point if present. */
   async clear(itemId: string): Promise<void> {
     return this.enqueue(async () => {
-      const entries = await this.readAllUnlocked();
+      const entries = await this.ensureLoadedUnlocked();
       if (itemId in entries) {
         delete entries[itemId];
         await this.writeAll(entries);
@@ -191,6 +205,7 @@ export class PlaybackProgressService {
   /** Clears every persisted playback progress record. */
   async clearAll(): Promise<void> {
     return this.enqueue(async () => {
+      this.cachedEntries = {};
       await this.storage.removeItem(PLAYBACK_PROGRESS_STORAGE_KEY);
     });
   }

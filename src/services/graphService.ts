@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on AuthConfig from ../config/auth; depends on DriveItem, parseDriveItem, sortDriveItems, and error helpers from ../models; depends on graphFetch from ./httpClient
- * [OUTPUT]: exports GraphService class and singleton graphService instance
- * [POS]: services/ Microsoft Graph OneDrive directory listing (pagination + 400 fallback) and dual-insurance download URL resolver
+ * [OUTPUT]: exports DOWNLOAD_URL_TTL_MS, GetDownloadUrlOptions, GraphService class, and singleton graphService instance
+ * [POS]: services/ Microsoft Graph OneDrive directory listing ($top=999, pagination, 400 fallback) and TTL-cached single-flight download URL resolver
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
@@ -19,9 +19,23 @@ import { graphFetch, type GraphFetcher } from "./httpClient.ts";
 // ============================================================================
 
 const CHILDREN_SELECT =
-  "id,name,size,lastModifiedDateTime,parentReference,folder,file";
+  "id,name,size,lastModifiedDateTime,parentReference,folder,file,@microsoft.graph.downloadUrl";
 const GRAPH_ORIGIN_PREFIX = "https://graph.microsoft.com/";
 const MAX_LIST_PAGES = 100;
+const LIST_PAGE_SIZE = 999;
+
+/** Safety margin under OneDrive's ~60-minute pre-authenticated CDN URL TTL. */
+export const DOWNLOAD_URL_TTL_MS = 45 * 60 * 1000;
+
+export interface GetDownloadUrlOptions {
+  /** Bypass cached URL and force a fresh Graph lookup (e.g. after stream expiry). */
+  forceRefresh?: boolean;
+}
+
+interface CachedDownloadUrl {
+  url: string;
+  cachedAt: number;
+}
 
 async function readJsonSafe(response: Response): Promise<Record<string, unknown> | null> {
   try {
@@ -45,14 +59,48 @@ async function readJsonSafe(response: Response): Promise<Record<string, unknown>
  */
 export class GraphService {
   private readonly fetcher: GraphFetcher;
+  private readonly nowFn: () => number;
+  private readonly urlCache = new Map<string, CachedDownloadUrl>();
+  private readonly inflightUrls = new Map<string, Promise<string>>();
 
-  constructor(fetcher: GraphFetcher = graphFetch) {
+  constructor(
+    fetcher: GraphFetcher = graphFetch,
+    nowFn: () => number = () => Date.now(),
+  ) {
     this.fetcher = fetcher;
+    this.nowFn = nowFn;
+  }
+
+  /** Stores a freshly resolved pre-authenticated download URL in the 45-min TTL cache. */
+  primeDownloadUrl(
+    itemId: string,
+    url: string,
+    cachedAt: number = this.nowFn(),
+  ): void {
+    if (!itemId || !url) return;
+    this.urlCache.set(itemId, { url, cachedAt });
+  }
+
+  /** Returns a cached download URL if still within the 45-min TTL, otherwise `null`. */
+  getCachedDownloadUrl(itemId: string): string | null {
+    const entry = this.urlCache.get(itemId);
+    if (!entry) return null;
+    if (this.nowFn() - entry.cachedAt >= DOWNLOAD_URL_TTL_MS) {
+      this.urlCache.delete(itemId);
+      return null;
+    }
+    return entry.url;
+  }
+
+  /** Purges all cached download URLs (e.g. on sign-out or session expiry). */
+  clearDownloadUrlCache(): void {
+    this.urlCache.clear();
   }
 
   /**
    * Lists every child of `itemId` (`"root"` for the OneDrive root folder),
-   * following `@odata.nextLink` pages and sorting folders-first alphabetically.
+   * following `@odata.nextLink` pages, priming the download URL cache from any
+   * returned `@microsoft.graph.downloadUrl`, and sorting folders-first naturally.
    */
   async listChildren(itemId: string): Promise<DriveItem[]> {
     const path =
@@ -98,18 +146,25 @@ export class GraphService {
       response = await this.fetcher(nextLink, { method: "GET" });
     }
 
-    const mapped = rawItems.map(parseDriveItem);
+    const now = this.nowFn();
+    const mapped = rawItems.map((raw) => {
+      const item = parseDriveItem(raw, now);
+      if (item.downloadUrl) {
+        this.primeDownloadUrl(item.id, item.downloadUrl, now);
+      }
+      return item;
+    });
     return sortDriveItems(mapped, "name", true);
   }
 
   /**
-   * Requests page 1 with `$select` + `$expand=thumbnails`; some drives reject
-   * `$select` combined with `$expand` with HTTP 400, in which case we fall back
-   * once to `$expand=thumbnails` alone.
+   * Requests page 1 with `$select` + `$expand=thumbnails` + `$top=999`; some
+   * drives reject `$select` combined with `$expand` (or `@microsoft.graph.downloadUrl`)
+   * with HTTP 400, in which case we fall back once to `$expand=thumbnails&$top=999`.
    */
   private async fetchFirstPage(path: string): Promise<Response> {
     const baseUrl = `${AuthConfig.graphBase}${path}`;
-    const selectedUrl = `${baseUrl}?$select=${encodeURIComponent(CHILDREN_SELECT)}&$expand=thumbnails`;
+    const selectedUrl = `${baseUrl}?$select=${encodeURIComponent(CHILDREN_SELECT)}&$expand=thumbnails&$top=${LIST_PAGE_SIZE}`;
     const first = await this.fetcher(selectedUrl, { method: "GET" });
     if (first.status !== 400) {
       return first;
@@ -119,21 +174,60 @@ export class GraphService {
     } catch {
       // Ignore cancel errors before fallback retry.
     }
-    return this.fetcher(`${baseUrl}?$expand=thumbnails`, { method: "GET" });
+    return this.fetcher(
+      `${baseUrl}?$expand=thumbnails&$top=${LIST_PAGE_SIZE}`,
+      { method: "GET" },
+    );
   }
 
   /**
    * Resolves a short-lived, pre-authenticated streaming URL for `itemId`.
-   *
-   * Dual-insurance strategy (metadata-first to avoid accidentally downloading
-   * multi-GB video bodies if an HTTP stack follows `/content` redirects):
-   * 1. Query `GET /me/drive/items/{id}?$select=id,@microsoft.graph.downloadUrl`
-   *    (fast ~300B JSON payload with a direct pre-signed CDN URL).
-   * 2. If `@microsoft.graph.downloadUrl` is absent (some tenant configurations),
-   *    fall back to `GET /me/drive/items/{id}/content` with `redirect: "manual"`
-   *    and extract the 302 `Location` header.
+   * Returns in 0ms from the 45-min TTL cache unless `options.forceRefresh` is
+   * set, and coalesces concurrent in-flight requests per `itemId`.
    */
-  async getDownloadUrl(itemId: string): Promise<string> {
+  async getDownloadUrl(
+    itemId: string,
+    options?: GetDownloadUrlOptions,
+  ): Promise<string> {
+    const force = options?.forceRefresh === true;
+    if (!force) {
+      const cached = this.getCachedDownloadUrl(itemId);
+      if (cached) return cached;
+      const inflight = this.inflightUrls.get(itemId);
+      if (inflight) return inflight;
+    } else {
+      this.urlCache.delete(itemId);
+    }
+
+    const promise = this.fetchDownloadUrlUncached(itemId)
+      .then((url) => {
+        this.primeDownloadUrl(itemId, url, this.nowFn());
+        return url;
+      })
+      .finally(() => {
+        if (this.inflightUrls.get(itemId) === promise) {
+          this.inflightUrls.delete(itemId);
+        }
+      });
+
+    this.inflightUrls.set(itemId, promise);
+    return promise;
+  }
+
+  /**
+   * Fire-and-forget warm-up for next episodes, matched external subtitles, or
+   * hovered videos. Resolves to the URL or `null` on error without throwing.
+   */
+  async prefetchDownloadUrl(itemId: string): Promise<string | null> {
+    if (!itemId) return null;
+    try {
+      return await this.getDownloadUrl(itemId);
+    } catch {
+      return null;
+    }
+  }
+
+  private async fetchDownloadUrlUncached(itemId: string): Promise<string> {
     const encodedId = encodeURIComponent(itemId);
 
     // 1. Metadata query first (fast JSON, zero risk of streaming GB video body).

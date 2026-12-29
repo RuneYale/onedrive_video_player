@@ -15,6 +15,7 @@ import type {
 } from "../models/auth.ts";
 import { toAppError } from "../models/errors.ts";
 import { AuthService, authService } from "../services/authService.ts";
+import { graphService } from "../services/graphService.ts";
 import { driveStore } from "./driveStore.ts";
 import { folderStore } from "./folderStore.ts";
 
@@ -228,6 +229,7 @@ export function createAuthStore(
 
 export const authStore: AuthStore = createAuthStore(authService, {
   onResetSession: async () => {
+    graphService.clearDownloadUrlCache();
     driveStore.reset();
     await folderStore.clear();
   },

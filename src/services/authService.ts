@@ -427,9 +427,13 @@ export class AuthService {
   }
 
   /**
-   * Restores cached tokens from `TokenStorage` and refreshes them if expired.
-   * Drops storage ONLY on `SessionExpiredError`; transient offline/5xx errors
-   * preserve the cached session so the app stays signed in until connectivity returns.
+   * Optimistically restores cached tokens from `TokenStorage` in <20ms so cold
+   * start never blocks on a network round-trip. When the access token is near
+   * or past expiry, a single-flight background `refreshTokens()` is started:
+   * - Graph calls via `ensureTokens()` automatically await that same flight.
+   * - `invalid_grant` / `interaction_required` still drops storage and emits
+   *   `onSessionExpired` to sign the user out cleanly.
+   * - Transient offline/5xx errors preserve the cached session.
    */
   async restoreSession(): Promise<RestoredSession | null> {
     const gen = this.sessionGen;
@@ -442,16 +446,10 @@ export class AuthService {
     this.current = stored;
 
     if (isTokenExpired(stored, this.nowFn())) {
-      try {
-        const refreshed = await this.refreshTokens(stored);
-        if (gen !== this.sessionGen) return null;
-        this.current = refreshed;
-      } catch (err) {
-        if (err instanceof SessionExpiredError || gen !== this.sessionGen) {
-          return null;
-        }
-        // Keep cached tokens on transient offline / 5xx failures.
-      }
+      void this.refreshTokens(stored).catch(() => {
+        // SessionExpiredError already triggered dropSession() + listeners;
+        // transient offline/5xx failures keep cached tokens intact.
+      });
     }
 
     if (!this.current || gen !== this.sessionGen) return null;

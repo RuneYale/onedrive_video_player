@@ -33,6 +33,7 @@ import {
 import { SGlyph } from "../components/SGlyph";
 
 export interface RecentPageProps {
+  active?: boolean;
   modalOpen?: boolean;
   onPlayRecent: (item: RecentPlayItem, fromBeginning?: boolean) => void;
 }
@@ -44,7 +45,7 @@ export function RecentPage(props: RecentPageProps) {
   keymap.bind(
     "mod+f",
     () => {
-      if (props.modalOpen) return;
+      if (props.active === false || props.modalOpen) return;
       searchRef?.focus();
     },
     { when: "always" },
@@ -53,7 +54,7 @@ export function RecentPage(props: RecentPageProps) {
   keymap.bind(
     "escape",
     () => {
-      if (props.modalOpen) return;
+      if (props.active === false || props.modalOpen) return;
       if (query().length > 0) {
         query.set("");
         searchRef?.blur();

@@ -58,8 +58,7 @@ export function formatRelativeTime(
   locale: LocaleCode = "en",
 ): string {
   if (iso == null) return "";
-  const dt = iso instanceof Date ? iso : new Date(iso);
-  const ts = dt.getTime();
+  const ts = iso instanceof Date ? iso.getTime() : Date.parse(iso);
   if (!Number.isFinite(ts)) return "";
 
   const isZh = locale === "zh-CN";
@@ -71,5 +70,6 @@ export function formatRelativeTime(
   const days = Math.floor(diffMs / 86_400_000);
   if (days < 1) return isZh ? `${hours} 小时前` : `${hours}h ago`;
   if (days < 30) return isZh ? `${days} 天前` : `${days}d ago`;
+  const dt = iso instanceof Date ? iso : new Date(ts);
   return `${dt.getMonth() + 1}/${dt.getDate()}`;
 }

@@ -19,6 +19,10 @@ export interface DriveItem {
   /** ISO-8601 lastModifiedDateTime from Microsoft Graph. */
   lastModified?: string;
   thumbnailUrl?: string;
+  /** Short-lived pre-authenticated CDN download URL from Microsoft Graph. */
+  downloadUrl?: string;
+  /** Epoch ms when `downloadUrl` was captured, used for 45-min TTL checks. */
+  downloadUrlCachedAt?: number;
 }
 
 /** Minimal folder descriptor pushed onto the directory navigation stack. */
@@ -129,13 +133,11 @@ function isAsciiDigit(code: number): boolean {
 }
 
 /**
- * Case-insensitive natural comparator so episode filenames like `"Ep2.mp4"`
- * sort before `"Ep10.mp4"`. Equal numeric values break ties by shorter digit
- * run (e.g. `"1"` before `"01"`).
+ * Case-insensitive natural comparator operating on pre-lowercased strings so
+ * episode filenames like `"ep2.mp4"` sort before `"ep10.mp4"`. Equal numeric
+ * values break ties by shorter digit run (e.g. `"1"` before `"01"`).
  */
-function compareStringsNatural(a: string, b: string): number {
-  const al = a.toLowerCase();
-  const bl = b.toLowerCase();
+function compareLowerNatural(al: string, bl: string): number {
   let ia = 0;
   let ib = 0;
 
@@ -192,34 +194,43 @@ function parseTimestampMs(iso?: string): number {
 
 /**
  * Returns a new array sorted with folders always before files.
- * Within each group, ties on `size` or `modified` fall back to natural
- * case-insensitive name order.
+ * Uses a Schwartzian transform to precompute lowercase names and timestamps
+ * once per item (`N` allocations instead of `2 * N log N`).
  */
 export function sortDriveItems(
   items: readonly DriveItem[],
   field: SortField,
   ascending: boolean,
 ): DriveItem[] {
-  const copy = items.slice();
-  copy.sort((a, b) => {
-    if (a.isFolder !== b.isFolder) {
-      return a.isFolder ? -1 : 1;
+  if (items.length <= 1) return items.slice();
+
+  const decorated = items.map((item) => ({
+    item,
+    lower: item.name.toLowerCase(),
+    ts: field === "modified" ? parseTimestampMs(item.lastModified) : 0,
+    size: item.size ?? 0,
+  }));
+
+  decorated.sort((a, b) => {
+    if (a.item.isFolder !== b.item.isFolder) {
+      return a.item.isFolder ? -1 : 1;
     }
-    const nameCmp = compareStringsNatural(a.name, b.name);
     let raw: number;
     if (field === "name") {
-      raw = nameCmp;
+      raw = compareLowerNatural(a.lower, b.lower);
     } else if (field === "size") {
-      const diff = (a.size ?? 0) - (b.size ?? 0);
-      raw = diff !== 0 ? (diff < 0 ? -1 : 1) : nameCmp;
+      const diff = a.size - b.size;
+      raw =
+        diff !== 0 ? (diff < 0 ? -1 : 1) : compareLowerNatural(a.lower, b.lower);
     } else {
-      const diff =
-        parseTimestampMs(a.lastModified) - parseTimestampMs(b.lastModified);
-      raw = diff !== 0 ? (diff < 0 ? -1 : 1) : nameCmp;
+      const diff = a.ts - b.ts;
+      raw =
+        diff !== 0 ? (diff < 0 ? -1 : 1) : compareLowerNatural(a.lower, b.lower);
     }
     return ascending ? raw : -raw;
   });
-  return copy;
+
+  return decorated.map((entry) => entry.item);
 }
 
 /** Filters `items` by case-insensitive substring match on `name`, then sorts. */
@@ -238,7 +249,10 @@ export function filterAndSortDriveItems(
 }
 
 /** Maps a raw Microsoft Graph driveItem JSON object into a `DriveItem`. */
-export function parseDriveItem(json: Record<string, unknown>): DriveItem {
+export function parseDriveItem(
+  json: Record<string, unknown>,
+  nowMs: number = Date.now(),
+): DriveItem {
   const isFolder = json["folder"] != null;
   const parent = json["parentReference"];
   const parentId =
@@ -276,6 +290,11 @@ export function parseDriveItem(json: Record<string, unknown>): DriveItem {
     typeof rawModified === "string" && rawModified.length > 0
       ? rawModified
       : undefined;
+  const rawDownloadUrl = json["@microsoft.graph.downloadUrl"];
+  const downloadUrl =
+    !isFolder && typeof rawDownloadUrl === "string" && rawDownloadUrl.length > 0
+      ? rawDownloadUrl
+      : undefined;
 
   return {
     id: String(json["id"] ?? ""),
@@ -285,5 +304,8 @@ export function parseDriveItem(json: Record<string, unknown>): DriveItem {
     ...(parentId !== undefined ? { parentId } : {}),
     ...(lastModified !== undefined ? { lastModified } : {}),
     ...(thumbnailUrl !== undefined ? { thumbnailUrl } : {}),
+    ...(downloadUrl !== undefined
+      ? { downloadUrl, downloadUrlCachedAt: nowMs }
+      : {}),
   };
 }

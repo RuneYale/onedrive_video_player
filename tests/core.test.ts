@@ -497,7 +497,10 @@ describe("TokenStorage & AuthService & GraphService", () => {
     };
     await ts.save(tokens, { displayName: "Alice", email: "alice@example.com" });
 
-    expect(mem.snapshot()[TOKEN_STORAGE_KEYS.accessToken]).toBe("enc:acc-1");
+    expect(mem.snapshot()[TOKEN_STORAGE_KEYS.bundle]).toBe(
+      `enc:${JSON.stringify(tokens)}`,
+    );
+    expect(mem.snapshot()[TOKEN_STORAGE_KEYS.accessToken]).toBeUndefined();
     expect(mem.snapshot()[TOKEN_STORAGE_KEYS.userName]).toBe("Alice");
     expect(await ts.load()).toEqual(tokens);
 
@@ -508,6 +511,7 @@ describe("TokenStorage & AuthService & GraphService", () => {
       resolveSecretStore: async () => null,
     });
     await fallbackTs.save(tokens, { displayName: "Bob" });
+    expect(mem2.snapshot()[TOKEN_STORAGE_KEYS.bundle]).toBeUndefined();
     expect(mem2.snapshot()[TOKEN_STORAGE_KEYS.accessToken]).toBeUndefined();
     expect(mem2.snapshot()[TOKEN_STORAGE_KEYS.userName]).toBe("Bob");
     expect(await fallbackTs.load()).toEqual(tokens);

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on mount, View, Text, linkedSignal, cleanup from nsh; depends on Window from nsh/desktop; depends on t from ./src/i18n; depends on ensureGlyphFont from ./src/theme/glyphs; depends on palette, SHair, SRadii from ./src/theme/smartisan; depends on authStore, folderStore, playbackStore, subtitleStyleStore, desktopUiStore, localeStore from ./src/stores/; depends on DesktopTitleBar, SGlyph, ToastHost from ./src/components/; depends on DesktopShell, LoginPage, PlayerPage from ./src/pages/
+ * [INPUT]: depends on mount, View, Text, linkedSignal, cleanup from nsh; depends on Window from nsh/desktop; depends on t from ./src/i18n; depends on ensureGlyphFont from ./src/theme/glyphs; depends on palette, SHair, SRadii from ./src/theme/smartisan; depends on authStore, driveStore, folderStore, playbackStore, subtitleStyleStore, desktopUiStore, localeStore from ./src/stores/; depends on DesktopTitleBar, SGlyph, ToastHost from ./src/components/; depends on DesktopShell, LoginPage, PlayerPage from ./src/pages/
  * [OUTPUT]: mounts the root OneDrive Video Player Windows desktop Window with font bootstrap, store initialization, auth/player routing, and global ToastHost
  * [POS]: NSH application entry point (nsh.json "entry")
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -16,6 +16,7 @@ import { LoginPage } from "./src/pages/LoginPage";
 import { PlayerPage } from "./src/pages/PlayerPage";
 import { authStore } from "./src/stores/authStore";
 import { desktopUiStore } from "./src/stores/desktopUiStore";
+import { driveStore } from "./src/stores/driveStore";
 import { folderStore } from "./src/stores/folderStore";
 import { localeStore } from "./src/stores/localeStore";
 import { playbackStore } from "./src/stores/playbackStore";
@@ -105,6 +106,7 @@ function App() {
     subtitleStyleStore.load(),
     playbackStore.load(),
     folderStore.load(),
+    driveStore.hydrateCache(),
     authStore.restore(),
   ]);
 

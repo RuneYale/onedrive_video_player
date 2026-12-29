@@ -30,6 +30,8 @@ export interface SMediaCardProps {
   label: string;
   onPress: () => void;
   onContextMenu?: (e: ContextMenuEvent) => void;
+  onMouseEnter?: () => void;
+  onMouseLeave?: () => void;
   children?: JSX.Element;
 }
 
@@ -40,6 +42,8 @@ export function SMediaCard(props: SMediaCardProps) {
       accessibilityLabel={props.label}
       onPress={props.onPress}
       onContextMenu={props.onContextMenu}
+      onMouseEnter={props.onMouseEnter}
+      onMouseLeave={props.onMouseLeave}
       style={{
         backgroundColor: palette().card,
         borderRadius: SRadii.lg,

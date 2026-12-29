@@ -10,7 +10,7 @@
 use std::ffi::{CStr, CString, c_char, c_double, c_int, c_void};
 use std::path::Path;
 use std::ptr;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use libloading::Library;
 
@@ -197,6 +197,23 @@ unsafe impl Send for MpvLib {}
 unsafe impl Sync for MpvLib {}
 
 impl MpvLib {
+    /// Returns a process-global cached `MpvLib` instance, loading `libmpv-2.dll`
+    /// and resolving its 21 symbols at most once per process.
+    pub(crate) fn load_cached(path: &Path) -> Result<Arc<Self>, String> {
+        static CACHE: OnceLock<Mutex<Option<Arc<MpvLib>>>> = OnceLock::new();
+        let slot = CACHE.get_or_init(|| Mutex::new(None));
+        if let Ok(guard) = slot.lock()
+            && let Some(ref lib) = *guard
+        {
+            return Ok(Arc::clone(lib));
+        }
+        let loaded = Self::load(path)?;
+        if let Ok(mut guard) = slot.lock() {
+            *guard = Some(Arc::clone(&loaded));
+        }
+        Ok(loaded)
+    }
+
     /// Loads `libmpv-2.dll` from `path` and resolves all required C symbols.
     pub(crate) fn load(path: &Path) -> Result<Arc<Self>, String> {
         let lib = load_library_path(path)?;

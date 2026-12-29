@@ -55,7 +55,15 @@ const NAV_TABS: readonly NavTabDef[] = [
 
 export function DesktopShell(props: DesktopShellProps) {
   const activeTab = signal<DesktopTab>("browse");
+  const recentMounted = signal(false);
+  const settingsMounted = signal(false);
   const folderPickerOpen = signal(false);
+
+  function selectTab(tab: DesktopTab) {
+    if (tab === "recent" && !recentMounted()) recentMounted.set(true);
+    if (tab === "settings" && !settingsMounted()) settingsMounted.set(true);
+    activeTab.set(tab);
+  }
 
   // Capture desktop window reference for placement persistence
   let win: WindowRef | null = null;
@@ -132,13 +140,13 @@ export function DesktopShell(props: DesktopShellProps) {
   });
 
   // Tab switching shortcuts: Ctrl+1 / Ctrl+2 / Ctrl+3
-  keymap.bind("mod+1", () => activeTab.set("browse"), { when: "always" });
-  keymap.bind("mod+2", () => activeTab.set("recent"), { when: "always" });
-  keymap.bind("mod+3", () => activeTab.set("settings"), { when: "always" });
+  keymap.bind("mod+1", () => selectTab("browse"), { when: "always" });
+  keymap.bind("mod+2", () => selectTab("recent"), { when: "always" });
+  keymap.bind("mod+3", () => selectTab("settings"), { when: "always" });
 
   function handleSelectFolder(id: string, name: string) {
     void folderStore.select({ id, name });
-    activeTab.set("browse");
+    selectTab("browse");
     const displayName = id === "root" ? t("common.oneDrive") : name;
     toastStore.show(t("browser.toastLibrarySet", { name: displayName }));
   }
@@ -265,7 +273,7 @@ export function DesktopShell(props: DesktopShellProps) {
                       role="tab"
                       accessibilityLabel={t(tab().labelKey)}
                       accessibilityState={{ selected: selected() }}
-                      onPress={() => activeTab.set(tab().id)}
+                      onPress={() => selectTab(tab().id)}
                       style={{
                         flexDirection: "row",
                         alignItems: "center",
@@ -433,7 +441,7 @@ export function DesktopShell(props: DesktopShellProps) {
           <View
             role="button"
             accessibilityLabel={t("nav.accountSettings")}
-            onPress={() => activeTab.set("settings")}
+            onPress={() => selectTab("settings")}
             style={{
               flexDirection: "row",
               alignItems: "center",
@@ -501,10 +509,18 @@ export function DesktopShell(props: DesktopShellProps) {
           </View>
         </View>
 
-        {/* Active Tab Viewport */}
+        {/* Active Tab Viewport (lazy-mounted, kept alive for 0ms tab switching) */}
         <View style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
-          <If when={activeTab() === "browse"}>
+          <View
+            style={{
+              flex: 1,
+              minWidth: 0,
+              minHeight: 0,
+              display: activeTab() === "browse" ? "flex" : "none",
+            }}
+          >
             <BrowserPage
+              active={activeTab() === "browse"}
               modalOpen={folderPickerOpen()}
               onPlayVideo={(video, playlist, allFolderItems, fromBeginning) =>
                 props.onOpenPlayer({
@@ -516,17 +532,36 @@ export function DesktopShell(props: DesktopShellProps) {
               }
               onOpenFolderPicker={() => folderPickerOpen.set(true)}
             />
+          </View>
+          <If when={recentMounted()}>
+            <View
+              style={{
+                flex: 1,
+                minWidth: 0,
+                minHeight: 0,
+                display: activeTab() === "recent" ? "flex" : "none",
+              }}
+            >
+              <RecentPage
+                active={activeTab() === "recent"}
+                modalOpen={folderPickerOpen()}
+                onPlayRecent={handlePlayRecent}
+              />
+            </View>
           </If>
-          <If when={activeTab() === "recent"}>
-            <RecentPage
-              modalOpen={folderPickerOpen()}
-              onPlayRecent={handlePlayRecent}
-            />
-          </If>
-          <If when={activeTab() === "settings"}>
-            <SettingsPage
-              onOpenFolderPicker={() => folderPickerOpen.set(true)}
-            />
+          <If when={settingsMounted()}>
+            <View
+              style={{
+                flex: 1,
+                minWidth: 0,
+                minHeight: 0,
+                display: activeTab() === "settings" ? "flex" : "none",
+              }}
+            >
+              <SettingsPage
+                onOpenFolderPicker={() => folderPickerOpen.set(true)}
+              />
+            </View>
           </If>
         </View>
       </View>

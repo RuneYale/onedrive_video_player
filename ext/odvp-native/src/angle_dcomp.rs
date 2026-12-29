@@ -318,7 +318,7 @@ impl AngleDcompPipeline {
 
         if let Err(err) = unsafe {
             self.swap_chain.ResizeBuffers(
-                2,
+                3,
                 width,
                 height,
                 DXGI_FORMAT_B8G8R8A8_UNORM,
@@ -353,13 +353,12 @@ impl AngleDcompPipeline {
 
     /// Renders one frame from libmpv into the shared D3D11 texture, copies it to
     /// the DXGI swap chain back buffer, and presents with zero-copy GPU transfer.
+    /// Caller must run on the dedicated render thread where the EGL context is already current.
     pub(crate) fn render_frame(
         &self,
         mpv: &MpvClient,
         render_ctx: *mut MpvRenderContext,
     ) -> Result<(), RenderError> {
-        self.make_current().map_err(RenderError::Other)?;
-
         let mut fbo = MpvOpenGlFbo {
             fbo: 0,
             w: self.width as c_int,
@@ -538,7 +537,7 @@ fn create_composition_swap_chain(
         Stereo: false.into(),
         SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
         BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
-        BufferCount: 2,
+        BufferCount: 3,
         Scaling: DXGI_SCALING_STRETCH,
         SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
         AlphaMode: DXGI_ALPHA_MODE_IGNORE,

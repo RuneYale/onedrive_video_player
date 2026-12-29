@@ -1,15 +1,16 @@
 /**
- * [INPUT]: depends on View, Text, Scroll, Image from nsh; depends on ContextMenuEvent from nsh; depends on formatRelativeTimeLocalized, t from ../i18n; depends on DriveItem, SortField from ../models/drive; depends on desktopUiStore, playbackStore from ../stores/; depends on formatDuration, formatFileSize from ../utils/format; depends on palette, MEDIA_OVERLAY, PLAYER_SURFACE, SRadii, SSpace, SType, SHair from ../theme/smartisan; depends on SMediaCard, SMediaStage, SMediaBadge, SProgressRail, SMediaCaption from ./SMedia; depends on SGlyph
+ * [INPUT]: depends on View, Text, Scroll, Image, cleanup from nsh; depends on ContextMenuEvent from nsh; depends on formatRelativeTimeLocalized, t from ../i18n; depends on DriveItem, SortField from ../models/drive; depends on desktopUiStore, driveStore, playbackStore from ../stores/; depends on formatDuration, formatFileSize from ../utils/format; depends on palette, MEDIA_OVERLAY, PLAYER_SURFACE, SRadii, SSpace, SType, SHair from ../theme/smartisan; depends on SMediaCard, SMediaStage, SMediaBadge, SProgressRail, SMediaCaption from ./SMedia; depends on SGlyph
  * [OUTPUT]: exports VideoGridCard and BrowserListTable view renderers
  * [POS]: library presentation views in src/components/, rendered by BrowserPage in grid and list modes. The grid card composes the shared SMedia pieces that RecentPage also uses.
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
-import { Image, Scroll, Text, View } from "nsh";
+import { Image, Scroll, Text, View, cleanup } from "nsh";
 import type { ContextMenuEvent } from "nsh";
 import { formatRelativeTimeLocalized, t } from "../i18n";
 import type { DriveItem, SortField } from "../models/drive";
 import { desktopUiStore } from "../stores/desktopUiStore";
+import { driveStore } from "../stores/driveStore";
 import { playbackStore } from "../stores/playbackStore";
 import { formatDuration, formatFileSize } from "../utils/format";
 import {
@@ -41,7 +42,28 @@ export interface VideoGridCardProps {
   onContextMenu: (e: ContextMenuEvent) => void;
 }
 
+const FOLDER_PREFETCH_DEBOUNCE_MS = 120;
+
 export function VideoGridCard(props: VideoGridCardProps) {
+  let prefetchTimer: number | undefined;
+  const cancelPrefetch = () => {
+    if (prefetchTimer !== undefined) {
+      clearTimeout(prefetchTimer);
+      prefetchTimer = undefined;
+    }
+  };
+  cleanup(cancelPrefetch);
+
+  const scheduleFolderPrefetch = () => {
+    if (!props.item.isFolder) return;
+    cancelPrefetch();
+    const targetId = props.item.id;
+    prefetchTimer = setTimeout(() => {
+      prefetchTimer = undefined;
+      driveStore.prefetchFolder(targetId);
+    }, FOLDER_PREFETCH_DEBOUNCE_MS);
+  };
+
   const progress = () =>
     props.item.isFolder ? undefined : playbackStore.getProgress(props.item.id);
   const progressRatio = () => {
@@ -67,6 +89,8 @@ export function VideoGridCard(props: VideoGridCardProps) {
       label={props.item.name}
       onPress={props.onPress}
       onContextMenu={props.onContextMenu}
+      onMouseEnter={scheduleFolderPrefetch}
+      onMouseLeave={cancelPrefetch}
     >
       <SMediaStage
         kind={props.item.isFolder ? "folder" : "video"}
@@ -108,6 +132,25 @@ const COL_MODIFIED = 120;
 const COL_SIZE = 96;
 
 export function BrowserListTable(props: BrowserListTableProps) {
+  let rowPrefetchTimer: number | undefined;
+  const cancelRowPrefetch = () => {
+    if (rowPrefetchTimer !== undefined) {
+      clearTimeout(rowPrefetchTimer);
+      rowPrefetchTimer = undefined;
+    }
+  };
+  cleanup(cancelRowPrefetch);
+
+  const scheduleRowFolderPrefetch = (item: DriveItem) => {
+    cancelRowPrefetch();
+    if (!item.isFolder) return;
+    const targetId = item.id;
+    rowPrefetchTimer = setTimeout(() => {
+      rowPrefetchTimer = undefined;
+      driveStore.prefetchFolder(targetId);
+    }, FOLDER_PREFETCH_DEBOUNCE_MS);
+  };
+
   function SortColumnHeader(col: {
     field: SortField;
     label: string;
@@ -219,6 +262,8 @@ export function BrowserListTable(props: BrowserListTableProps) {
                   accessibilityLabel={item().name}
                   onPress={() => props.onOpen(item())}
                   onContextMenu={(e) => props.onContextMenu(item(), e)}
+                  onMouseEnter={() => scheduleRowFolderPrefetch(item())}
+                  onMouseLeave={cancelRowPrefetch}
                   style={{
                     flexDirection: "row",
                     alignItems: "center",

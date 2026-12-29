@@ -540,7 +540,7 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
                   userSelect: "none",
                 }}
               >
-                {`${formatDuration(props.position)} / ${formatDuration(props.duration)}`}
+                {`${formatDuration(Math.floor(props.position))} / ${formatDuration(Math.floor(props.duration))}`}
               </Text>
             </View>
 

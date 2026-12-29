@@ -76,8 +76,13 @@ export function PlayerSeekBar(props: PlayerSeekBarProps) {
   return (
     <View
       onLayout={(e) => barWidth.set(e.bounds.size.width)}
-      onMouseMove={(e) => hoverX.set(e.position.x)}
-      onMouseLeave={() => hoverX.set(null)}
+      onMouseMove={(e) => {
+        const rx = Math.round(e.position.x);
+        if (hoverX() !== rx) hoverX.set(rx);
+      }}
+      onMouseLeave={() => {
+        if (hoverX() !== null) hoverX.set(null);
+      }}
       onStartShouldSetResponder={() => true}
       onMoveShouldSetResponder={() => true}
       onResponderGrant={handleGrant}

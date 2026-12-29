@@ -1,11 +1,11 @@
 /**
- * [INPUT]: depends on View, MediaSession, signal, computed, effect, cleanup from nsh; depends on currentWindow from nsh/desktop; depends on localizeAppError, t from ../i18n; depends on DriveItem, isVideoFile from ../models/drive; depends on isPlaybackFinished, PLAYBACK_MIN_SAVE_SECONDS from ../models/playback; depends on AudioChoice, MpvTrack, SubtitleChoiceGroups from ../models/subtitle; depends on graphService from ../services/graphService; depends on matchExternalSubtitles, buildSubtitleChoices, buildAudioChoices, SUBTITLE_AUTO_ID, audioChoiceId from ../services/subtitleService; depends on driveStore, playbackStore, subtitleStyleStore from ../stores/; depends on SGlyphName from ../theme/glyphs; depends on PLAYER_SURFACE from ../theme/smartisan; depends on DesktopTitleBar, SubtitleStyleDialog, toastStore from ../components/; depends on MpvVideoView, createMpvCommands, PlayerOverlays, PLAYBACK_RATES, bindPlayerShortcutsAndMediaSession, createPlayerSubtitleController from ../player/
+ * [INPUT]: depends on View, signal, computed, effect, cleanup from nsh; depends on currentWindow from nsh/desktop; depends on localizeAppError, t from ../i18n; depends on DriveItem, isVideoFile from ../models/drive; depends on isPlaybackFinished, PLAYBACK_MIN_SAVE_SECONDS from ../models/playback; depends on AudioChoice, MpvTrack, SubtitleChoiceGroups from ../models/subtitle; depends on graphService from ../services/graphService; depends on matchExternalSubtitles, buildSubtitleChoices, buildAudioChoices, SUBTITLE_AUTO_ID, audioChoiceId from ../services/subtitleService; depends on driveStore, playbackStore, subtitleStyleStore from ../stores/; depends on SGlyphName from ../theme/glyphs; depends on PLAYER_SURFACE from ../theme/smartisan; depends on DesktopTitleBar, SubtitleStyleDialog, toastStore from ../components/; depends on MpvVideoView, createMpvCommands, PlayerOverlays, PLAYBACK_RATES, bindPlayerShortcutsAndMediaSession, createPlayerSubtitleController, persistPlaybackProgress, prefetchEpisodeResources, updateMediaSessionMetadata from ../player/
  * [OUTPUT]: exports PlayerPage complete desktop video playback screen and state machine
  * [POS]: active playback screen in src/pages/, mounted by App.tsx when a video is launched from DesktopShell
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
-import { MediaSession, View, cleanup, computed, effect, signal } from "nsh";
+import { View, cleanup, computed, effect, signal } from "nsh";
 import type { NativeComponentRef, PressEvent, WheelEvent } from "nsh";
 import { currentWindow, type WindowRef } from "nsh/desktop";
 import { localizeAppError, t } from "../i18n";
@@ -30,6 +30,11 @@ import { toastStore } from "../components/SControls";
 import { SubtitleStyleDialog } from "../components/SubtitleStyleStudio";
 import { MpvVideoView, createMpvCommands } from "../player/MpvVideoView";
 import { PLAYBACK_RATES, PlayerOverlays, type HudFeedback } from "../player/PlayerOverlays";
+import {
+  persistPlaybackProgress,
+  prefetchEpisodeResources,
+  updateMediaSessionMetadata,
+} from "../player/playerStreamHelpers";
 import { createPlayerSubtitleController } from "../player/playerSubtitleController";
 import { bindPlayerShortcutsAndMediaSession } from "../player/usePlayerShortcuts";
 
@@ -96,9 +101,14 @@ export function PlayerPage(props: PlayerPageProps) {
   let openSeq = 0;
   let mediaLoaded = false;
   let urlRetryCount = 0;
+  let latestPosition = 0;
+  let latestBuffered = 0;
+  let lastWakeAt = 0;
+  let lastPrefetchedNextId: string | null = null;
   let lastPopoverClosedAt = 0;
   let hideTimer: number | undefined;
   let hudTimer: number | undefined;
+  let styleTimer: number | undefined;
   let singleClickTimer: number | undefined;
 
   const isFullscreen = () => win?.state()?.mode === "fullScreen";
@@ -168,7 +178,9 @@ export function PlayerPage(props: PlayerPageProps) {
     error() !== null;
 
   function keepControlsAwake() {
-    controlsVisible.set(true);
+    if (position() !== latestPosition) position.set(latestPosition);
+    if (buffered() !== latestBuffered) buffered.set(latestBuffered);
+    if (!controlsVisible()) controlsVisible.set(true);
     if (hideTimer !== undefined) {
       clearTimeout(hideTimer);
       hideTimer = undefined;
@@ -178,6 +190,13 @@ export function PlayerPage(props: PlayerPageProps) {
       hideTimer = undefined;
       if (!isControlsPinned()) controlsVisible.set(false);
     }, AUTO_HIDE_MS);
+  }
+
+  function handleStageMouseMove() {
+    const now = Date.now();
+    if (controlsVisible() && now - lastWakeAt < 200) return;
+    lastWakeAt = now;
+    keepControlsAwake();
   }
 
   let playerAlive = true;
@@ -200,20 +219,7 @@ export function PlayerPage(props: PlayerPageProps) {
   // ==========================================================================
 
   function persistCurrentProgress() {
-    const vid = currentVideo();
-    const pos = position();
-    const dur = duration();
-    if (dur > 0 && isPlaybackFinished({ position: pos, duration: dur })) {
-      void playbackStore.clearProgress(vid.id);
-      return;
-    }
-    if (pos < PLAYBACK_MIN_SAVE_SECONDS) return;
-    void playbackStore.saveProgress(vid.id, pos, dur, {
-      name: vid.name,
-      thumbnailUrl: vid.thumbnailUrl,
-      size: vid.size,
-      parentId: vid.parentId,
-    });
+    persistPlaybackProgress(currentVideo(), latestPosition, duration());
   }
 
   const saveInterval = setInterval(() => {
@@ -240,11 +246,23 @@ export function PlayerPage(props: PlayerPageProps) {
     showHud("headphones", t("player.hudAudio", { label: choice.label }));
   }
 
-  // Sync live subtitle style changes into mpv immediately
+  // Sync live subtitle style changes into mpv with 50ms trailing throttle during slider drags
   effect(() => {
     const s = subtitleStyleStore.style();
-    commands.setSubtitleStyle(s);
+    if (styleTimer !== undefined) clearTimeout(styleTimer);
+    styleTimer = setTimeout(() => {
+      styleTimer = undefined;
+      commands.setSubtitleStyle(s);
+    }, 50);
   });
+
+  function prefetchNextEpisode() {
+    if (!hasNext()) return;
+    const nextVid = playlist()[currentIndex() + 1];
+    if (!nextVid || nextVid.id === lastPrefetchedNextId) return;
+    lastPrefetchedNextId = nextVid.id;
+    prefetchEpisodeResources(nextVid, folderItems(), () => playerAlive);
+  }
 
   // ==========================================================================
   // Stream Loader & Expired URL Recovery
@@ -264,6 +282,7 @@ export function PlayerPage(props: PlayerPageProps) {
       }
       if (mediaLoaded) {
         void subtitleController.reconcileInitialSubtitle(vid);
+        prefetchNextEpisode();
       }
     } catch {
       // Non-fatal: continue playing single video without sibling list
@@ -274,9 +293,12 @@ export function PlayerPage(props: PlayerPageProps) {
     vid: DriveItem,
     fromBeginning = false,
     explicitResumeSeconds?: number,
+    forceRefresh = false,
   ) {
     const seq = ++openSeq;
     mediaLoaded = false;
+    latestPosition = 0;
+    latestBuffered = 0;
     currentVideo.set(vid);
     loadingStream.set(true);
     buffering.set(true);
@@ -294,21 +316,16 @@ export function PlayerPage(props: PlayerPageProps) {
       urlRetryCount = 0;
     }
 
-    // Update OS MediaSession metadata
-    try {
-      MediaSession.metadata = {
-        title: vid.name,
-        artist: t("app.name"),
-      };
-    } catch {
-      // Ignore if MediaSession capability is unavailable
-    }
+    updateMediaSessionMetadata(vid, t("app.name"));
 
     // Hydrate folder items when launched from Recent
     void hydrateSiblingsIfNeeded(vid);
 
     try {
-      const url = await graphService.getDownloadUrl(vid.id);
+      const url = await graphService.getDownloadUrl(
+        vid.id,
+        forceRefresh ? { forceRefresh: true } : undefined,
+      );
       if (seq !== openSeq) return;
 
       let startSeconds = 0;
@@ -325,6 +342,7 @@ export function PlayerPage(props: PlayerPageProps) {
         }
       }
 
+      latestPosition = startSeconds;
       position.set(startSeconds);
       loadingStream.set(false);
       if (mpvRef) {
@@ -367,10 +385,11 @@ export function PlayerPage(props: PlayerPageProps) {
   }
 
   function seekTo(seconds: number, hudLabel?: string) {
-    const prevPos = position();
+    const prevPos = latestPosition;
     const dur = duration();
     const clamped =
       dur > 0 ? Math.max(0, Math.min(dur, seconds)) : Math.max(0, seconds);
+    latestPosition = clamped;
     position.set(clamped);
     commands.seek(clamped);
     if (hudLabel) {
@@ -380,10 +399,11 @@ export function PlayerPage(props: PlayerPageProps) {
   }
 
   function seekBy(deltaSeconds: number) {
-    const target = position() + deltaSeconds;
+    const target = latestPosition + deltaSeconds;
     const dur = duration();
     const clamped =
       dur > 0 ? Math.max(0, Math.min(dur, target)) : Math.max(0, target);
+    latestPosition = clamped;
     position.set(clamped);
     commands.seek(clamped);
     showHud(
@@ -527,6 +547,7 @@ export function PlayerPage(props: PlayerPageProps) {
     clearInterval(saveInterval);
     if (hideTimer !== undefined) clearTimeout(hideTimer);
     if (hudTimer !== undefined) clearTimeout(hudTimer);
+    if (styleTimer !== undefined) clearTimeout(styleTimer);
     if (singleClickTimer !== undefined) clearTimeout(singleClickTimer);
     persistCurrentProgress();
     commands.stop();
@@ -590,7 +611,7 @@ export function PlayerPage(props: PlayerPageProps) {
 
       {/* Video Stage + Interactive Surface + Overlays */}
       <View
-        onMouseMove={() => keepControlsAwake()}
+        onMouseMove={handleStageMouseMove}
         style={{
           flex: 1,
           position: "relative",
@@ -626,11 +647,18 @@ export function PlayerPage(props: PlayerPageProps) {
             buffering.set(false);
             playing.set(true);
             void subtitleController.reconcileInitialSubtitle(currentVideo());
+            prefetchNextEpisode();
           }}
           onProgress={(ev) => {
-            position.set(ev.position);
-            if (ev.duration > 0) duration.set(ev.duration);
-            buffered.set(ev.buffered);
+            latestPosition = ev.position;
+            latestBuffered = ev.buffered;
+            if (ev.duration > 0 && Math.abs(ev.duration - duration()) >= 0.5) {
+              duration.set(ev.duration);
+            }
+            if (controlsVisible()) {
+              position.set(ev.position);
+              buffered.set(ev.buffered);
+            }
           }}
           onBuffer={(ev) => {
             buffering.set(ev.buffering);
@@ -671,8 +699,8 @@ export function PlayerPage(props: PlayerPageProps) {
             if (urlRetryCount < 1) {
               urlRetryCount += 1;
               showHud("refresh", t("player.hudRefreshingStream"));
-              const resumePos = position() > 0 ? position() : undefined;
-              void openVideo(vid, false, resumePos);
+              const resumePos = latestPosition > 0 ? latestPosition : undefined;
+              void openVideo(vid, false, resumePos, true);
               return;
             }
             buffering.set(false);
@@ -738,8 +766,8 @@ export function PlayerPage(props: PlayerPageProps) {
           onBack={exitPlayer}
           onRetry={() => {
             urlRetryCount = 0;
-            const resumePos = position() > 0 ? position() : undefined;
-            void openVideo(currentVideo(), false, resumePos);
+            const resumePos = latestPosition > 0 ? latestPosition : undefined;
+            void openVideo(currentVideo(), false, resumePos, true);
           }}
           onTogglePlay={togglePlay}
           onPrev={playPrev}

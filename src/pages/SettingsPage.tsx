@@ -49,21 +49,32 @@ export interface SettingsPageProps {
   onOpenFolderPicker: () => void;
 }
 
+let cachedProbeResult: string | null | undefined = undefined;
+
 export function SettingsPage(props: SettingsPageProps) {
-  const probeStatus = signal<string | null>(null);
+  const probeStatus = signal<string | null>(
+    cachedProbeResult === undefined ? null : cachedProbeResult,
+  );
   const probing = signal(false);
 
-  async function runProbe() {
+  async function runProbe(force = false) {
+    if (!force && cachedProbeResult !== undefined) {
+      probeStatus.set(cachedProbeResult);
+      return;
+    }
     probing.set(true);
     try {
       const result = await probeMpvRuntime();
+      cachedProbeResult = result;
       probeStatus.set(result);
     } finally {
       probing.set(false);
     }
   }
 
-  void runProbe();
+  if (cachedProbeResult === undefined) {
+    void runProbe(false);
+  }
 
   const isWide = computed<boolean>(() => {
     const sidebarW = desktopUiStore.sidebarCollapsed() ? 68 : 228;
@@ -280,7 +291,7 @@ export function SettingsPage(props: SettingsPageProps) {
               size={24}
               iconSize={12}
               spin={probing()}
-              onPress={() => void runProbe()}
+              onPress={() => void runProbe(true)}
             />
           }
         >

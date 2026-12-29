@@ -62,6 +62,7 @@ pub(crate) struct PlaybackSnapshot {
     pub width: i64,
     pub height: i64,
     pub loaded_emitted: bool,
+    pub last_tracks_json: String,
 }
 
 impl PlaybackSnapshot {
@@ -73,6 +74,7 @@ impl PlaybackSnapshot {
         self.width = 0;
         self.height = 0;
         self.loaded_emitted = false;
+        self.last_tracks_json.clear();
     }
 }
 
@@ -128,7 +130,7 @@ pub(crate) fn handle_mpv_event(
                 json!({ "buffering": false, "cacheDuration": state.cache_duration }),
             );
             emit_load(ctx, state);
-            emit_tracks(mpv, ctx);
+            emit_tracks(mpv, state, ctx);
             emit_state(ctx, state);
         }
         MPV_EVENT_VIDEO_RECONFIG => {
@@ -235,7 +237,9 @@ fn handle_property_change(
             }
         }
         PROP_DURATION => {
-            if let Some(dur) = read_f64() {
+            if let Some(dur) = read_f64()
+                && (state.duration == 0.0 || (dur - state.duration).abs() > 0.05)
+            {
                 state.duration = dur;
                 *progress_dirty = true;
                 if state.loaded_emitted {
@@ -250,13 +254,17 @@ fn handle_property_change(
             }
         }
         PROP_PAUSE => {
-            if let Some(p) = read_flag() {
+            if let Some(p) = read_flag()
+                && state.paused != p
+            {
                 state.paused = p;
                 emit_state(ctx, state);
             }
         }
         PROP_PAUSED_FOR_CACHE => {
-            if let Some(buf) = read_flag() {
+            if let Some(buf) = read_flag()
+                && state.buffering != buf
+            {
                 state.buffering = buf;
                 ctx.emit(
                     "buffer",
@@ -266,26 +274,34 @@ fn handle_property_change(
             }
         }
         PROP_VOLUME => {
-            if let Some(v) = read_f64() {
+            if let Some(v) = read_f64()
+                && (state.volume - v).abs() > 0.01
+            {
                 state.volume = v;
                 emit_state(ctx, state);
             }
         }
         PROP_MUTE => {
-            if let Some(m) = read_flag() {
+            if let Some(m) = read_flag()
+                && state.muted != m
+            {
                 state.muted = m;
                 emit_state(ctx, state);
             }
         }
         PROP_SPEED => {
-            if let Some(r) = read_f64() {
+            if let Some(r) = read_f64()
+                && (state.rate - r).abs() > 0.001
+            {
                 state.rate = r;
                 emit_state(ctx, state);
             }
         }
-        PROP_TRACK_LIST => emit_tracks(mpv, ctx),
+        PROP_TRACK_LIST => emit_tracks(mpv, state, ctx),
         PROP_VIDEO_W => {
-            if let Some(w) = read_i64() {
+            if let Some(w) = read_i64()
+                && state.width != w
+            {
                 state.width = w;
                 if state.loaded_emitted && state.height > 0 {
                     emit_load(ctx, state);
@@ -293,7 +309,9 @@ fn handle_property_change(
             }
         }
         PROP_VIDEO_H => {
-            if let Some(h) = read_i64() {
+            if let Some(h) = read_i64()
+                && state.height != h
+            {
                 state.height = h;
                 if state.loaded_emitted && state.width > 0 {
                     emit_load(ctx, state);
@@ -350,13 +368,17 @@ fn emit_state(ctx: &ComponentContext, state: &PlaybackSnapshot) {
     );
 }
 
-fn emit_tracks(mpv: &MpvClient, ctx: &ComponentContext) {
+fn emit_tracks(mpv: &MpvClient, state: &mut PlaybackSnapshot, ctx: &ComponentContext) {
     let Some(raw_json) = mpv.get_property_string("track-list") else {
         return;
     };
+    if raw_json == state.last_tracks_json {
+        return;
+    }
     let Ok(JsonValue::Array(items)) = serde_json::from_str::<JsonValue>(&raw_json) else {
         return;
     };
+    state.last_tracks_json = raw_json;
     let (mut audio, mut subtitles, mut video) = (Vec::new(), Vec::new(), Vec::new());
 
     for item in &items {

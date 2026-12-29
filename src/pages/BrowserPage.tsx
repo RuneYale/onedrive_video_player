@@ -48,6 +48,7 @@ const getSortOptions = (): readonly { value: SortField; label: string }[] => [
 ];
 
 export interface BrowserPageProps {
+  active?: boolean;
   modalOpen?: boolean;
   onPlayVideo: (
     video: DriveItem,
@@ -65,7 +66,7 @@ export function BrowserPage(props: BrowserPageProps) {
   keymap.bind(
     "mod+f",
     () => {
-      if (props.modalOpen) return;
+      if (props.active === false || props.modalOpen) return;
       searchRef?.focus();
     },
     { when: "always" },
@@ -73,7 +74,7 @@ export function BrowserPage(props: BrowserPageProps) {
   keymap.bind(
     "escape",
     () => {
-      if (props.modalOpen) return;
+      if (props.active === false || props.modalOpen) return;
       if (query().length > 0) {
         query.set("");
         searchRef?.blur();
@@ -90,18 +91,22 @@ export function BrowserPage(props: BrowserPageProps) {
     computeSubtitleMatchCounts(driveStore.items()),
   );
 
-  const visibleItems = computed<DriveItem[]>(() => {
-    const q = query().trim().toLowerCase();
-    const filtered = driveStore.items().filter((item) => {
-      if (!item.isFolder && !isVideoFile(item.name)) return false;
-      if (!q) return true;
-      return item.name.toLowerCase().includes(q);
-    });
+  const sortedMediaItems = computed<DriveItem[]>(() => {
+    const mediaOnly = driveStore
+      .items()
+      .filter((item) => item.isFolder || isVideoFile(item.name));
     return sortDriveItems(
-      filtered,
+      mediaOnly,
       desktopUiStore.sortField(),
       desktopUiStore.sortAscending(),
     );
+  });
+
+  const visibleItems = computed<DriveItem[]>(() => {
+    const q = query().trim().toLowerCase();
+    const sorted = sortedMediaItems();
+    if (!q) return sorted;
+    return sorted.filter((item) => item.name.toLowerCase().includes(q));
   });
 
   const videoPlaylist = computed<DriveItem[]>(() =>

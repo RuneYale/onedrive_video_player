@@ -54,6 +54,7 @@ export class SubtitlePreferenceService {
   private readonly storage: KeyValueStorage;
   private readonly nowFn: () => Date;
   private queue: Promise<void> | null = null;
+  private cachedEntries: Record<string, unknown> | null = null;
 
   constructor(
     storage: KeyValueStorage = nshStorageAdapter,
@@ -84,17 +85,26 @@ export class SubtitlePreferenceService {
     })();
   }
 
+  private async ensureLoadedUnlocked(): Promise<Record<string, unknown>> {
+    if (this.cachedEntries !== null) {
+      return this.cachedEntries;
+    }
+    const loaded = await this.readAllUnlocked();
+    this.cachedEntries = loaded;
+    return loaded;
+  }
+
   /** Returns the saved subtitle choice ID for `itemId`, or `null` when unset. */
   async get(itemId: string): Promise<string | null> {
     if (this.queue) await this.queue;
-    const entries = await this.readAllUnlocked();
+    const entries = await this.ensureLoadedUnlocked();
     return extractChoiceId(entries[itemId]);
   }
 
   /** Persists `choiceId` for `itemId`, pruning entries beyond 500 oldest by `at`. */
   async save(itemId: string, choiceId: string): Promise<void> {
     return this.enqueue(async () => {
-      const entries = await this.readAllUnlocked();
+      const entries = await this.ensureLoadedUnlocked();
       const record: SubtitlePreferenceRecord = {
         id: choiceId,
         at: this.nowFn().toISOString(),
@@ -108,7 +118,7 @@ export class SubtitlePreferenceService {
   /** Clears the saved subtitle preference for a single video. */
   async clear(itemId: string): Promise<void> {
     return this.enqueue(async () => {
-      const entries = await this.readAllUnlocked();
+      const entries = await this.ensureLoadedUnlocked();
       if (itemId in entries) {
         delete entries[itemId];
         await this.writeAll(entries);
@@ -119,6 +129,7 @@ export class SubtitlePreferenceService {
   /** Clears every stored subtitle preference. */
   async clearAll(): Promise<void> {
     return this.enqueue(async () => {
+      this.cachedEntries = {};
       await this.storage.removeItem(SUBTITLE_PREFERENCE_STORAGE_KEY);
     });
   }

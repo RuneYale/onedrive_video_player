@@ -1,6 +1,6 @@
 /**
  * [INPUT]: dynamically resolves native module "odvp-native" (SecretStore, MpvRuntime) at runtime
- * [OUTPUT]: exports NativeSecretStore, NativeMpvRuntime, getNativeSecretStore, and probeMpvRuntime
+ * [OUTPUT]: exports NativeSecretStore, NativeMpvRuntime, getNativeSecretStore, probeMpvRuntime, and prewarmStreamUrl
  * [POS]: services/ type-safe thin bridge to ext/odvp-native with graceful fallback for headless tests
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
@@ -16,6 +16,7 @@ export interface NativeSecretStore {
 
 export interface NativeMpvRuntime {
   probe(): string;
+  prewarmUrl?(url: string): void;
 }
 
 interface OdvpNativeModule {
@@ -88,4 +89,30 @@ export async function probeMpvRuntime(): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * Hints the native stream proxy to pre-warm a short-TTL `StreamSession` for `url`
+ * (e.g., next episode or hovered video). Safe no-op when `odvp-native` or
+ * `MpvRuntime.prewarmUrl` is unavailable.
+ */
+export function prewarmStreamUrl(url: string): void {
+  if (!url) return;
+  if (cachedModule) {
+    try {
+      cachedModule.MpvRuntime?.prewarmUrl?.(url);
+    } catch {
+      // Best-effort pre-warm never throws.
+    }
+    return;
+  }
+  void loadOdvpNative()
+    .then((mod) => {
+      try {
+        mod?.MpvRuntime?.prewarmUrl?.(url);
+      } catch {
+        // Best-effort pre-warm never throws.
+      }
+    })
+    .catch(() => {});
 }
