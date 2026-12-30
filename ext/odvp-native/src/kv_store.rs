@@ -6,9 +6,10 @@
  */
 
 use std::collections::BTreeMap;
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
@@ -17,7 +18,8 @@ use nsh_core::prelude::*;
 
 const KV_FILE_NAME: &str = "kv_store.json";
 const LEGACY_STORAGE_FILE_NAME: &str = "storage.json";
-const RENAME_RETRY_DELAYS_MS: [u64; 4] = [20, 50, 100, 200];
+const RENAME_RETRY_DELAYS_MS: [u64; 4] = [15, 40, 80, 150];
+static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
 #[module]
 pub struct KvStore;
@@ -34,7 +36,10 @@ impl KvStore {
         match engine.set(key, value) {
             Ok(()) => true,
             Err(err) => {
-                log::error!("odvp-native KvStore set_item failed: {err}");
+                log::error!(
+                    "odvp-native KvStore set_item failed ({}): {err}",
+                    engine.path.display()
+                );
                 false
             }
         }
@@ -45,7 +50,10 @@ impl KvStore {
         match engine.remove(&key) {
             Ok(()) => true,
             Err(err) => {
-                log::error!("odvp-native KvStore remove_item failed: {err}");
+                log::error!(
+                    "odvp-native KvStore remove_item failed ({}): {err}",
+                    engine.path.display()
+                );
                 false
             }
         }
@@ -58,13 +66,49 @@ fn global_engine() -> &'static Mutex<KvEngine> {
 }
 
 fn resolve_store_dir() -> PathBuf {
+    let mut candidates: Vec<PathBuf> = Vec::new();
     if let Some(dir) = nsh_core::data_dir() {
-        return dir;
+        candidates.push(dir);
     }
     if let Some(appdata) = std::env::var_os("APPDATA").filter(|v| !v.is_empty()) {
-        return PathBuf::from(appdata).join("com.odvp.player");
+        candidates.push(PathBuf::from(appdata).join("com.odvp.player"));
     }
-    std::env::temp_dir().join("com.odvp.player")
+    if let Some(local) = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) {
+        candidates.push(PathBuf::from(local).join("com.odvp.player"));
+    }
+    candidates.push(std::env::temp_dir().join("com.odvp.player"));
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(parent) = exe.parent()
+    {
+        candidates.push(parent.join("odvp-kv-store"));
+    }
+
+    for dir in &candidates {
+        if is_dir_writable(dir) {
+            return dir.clone();
+        }
+    }
+    candidates
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| std::env::temp_dir().join("com.odvp.player"))
+}
+
+fn is_dir_writable(dir: &Path) -> bool {
+    if fs::create_dir_all(dir).is_err() {
+        return false;
+    }
+    let probe = dir.join(format!(
+        ".kv_probe.{}.{}",
+        std::process::id(),
+        TMP_SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    if File::create(&probe).is_ok() {
+        let _ = fs::remove_file(&probe);
+        true
+    } else {
+        false
+    }
 }
 
 struct KvEngine {
@@ -115,14 +159,45 @@ fn load_entries_or_migrate(dir: &Path, path: &Path) -> BTreeMap<String, String> 
     BTreeMap::new()
 }
 
-/// Writes `entries` to a temp file, explicitly closes the handle BEFORE renaming
+fn is_transient_win_lock(err: &std::io::Error) -> bool {
+    err.kind() == std::io::ErrorKind::PermissionDenied
+        || matches!(err.raw_os_error(), Some(5 | 32))
+}
+
+fn write_in_place(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut last_err = None;
+    for delay_ms in RENAME_RETRY_DELAYS_MS {
+        match OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(path)
+        {
+            Ok(mut file) => {
+                file.write_all(bytes)?;
+                file.sync_all()?;
+                return Ok(());
+            }
+            Err(err) if is_transient_win_lock(&err) => {
+                last_err = Some(err);
+                thread::sleep(Duration::from_millis(delay_ms));
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    Err(last_err.unwrap_or_else(|| std::io::Error::other("in-place kv write failed")))
+}
+
+/// Writes `entries` to a unique temp file, explicitly closes the handle BEFORE renaming
 /// (required on Windows NTFS to avoid `os error 5` when replacing an existing file),
-/// and retries briefly if an external AV/indexer holds a transient read handle.
+/// retries briefly if AV/indexer holds a read handle, and falls back to an in-place
+/// truncated write if Windows still denies rename (`os error 5` / `32`).
 fn write_atomic(path: &Path, entries: &BTreeMap<String, String>) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let tmp = path.with_extension("json.tmp");
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_file_name(format!("kv_store.{}.{seq}.tmp", std::process::id()));
     let bytes = serde_json::to_vec(entries)?;
     {
         let mut file = File::create(&tmp)?;
@@ -130,23 +205,28 @@ fn write_atomic(path: &Path, entries: &BTreeMap<String, String>) -> std::io::Res
         file.sync_all()?;
     }
 
+    let mut rename_err = None;
     for (idx, delay_ms) in RENAME_RETRY_DELAYS_MS.iter().enumerate() {
         match fs::rename(&tmp, path) {
             Ok(()) => return Ok(()),
-            Err(err) if idx < RENAME_RETRY_DELAYS_MS.len() - 1 => {
-                let kind = err.kind();
-                if kind == std::io::ErrorKind::PermissionDenied
-                    || matches!(err.raw_os_error(), Some(5 | 32))
-                {
+            Err(err) if is_transient_win_lock(&err) => {
+                rename_err = Some(err);
+                if idx + 1 < RENAME_RETRY_DELAYS_MS.len() {
                     thread::sleep(Duration::from_millis(*delay_ms));
-                    continue;
                 }
+            }
+            Err(err) => {
+                let _ = fs::remove_file(&tmp);
                 return Err(err);
             }
-            Err(err) => return Err(err),
         }
     }
-    fs::rename(&tmp, path)
+
+    let _ = fs::remove_file(&tmp);
+    if let Err(fallback_err) = write_in_place(path, &bytes) {
+        return Err(rename_err.unwrap_or(fallback_err));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -159,7 +239,20 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        std::env::temp_dir().join(format!(
+        let base = std::env::var_os("CARGO_TARGET_TMPDIR")
+            .map(PathBuf::from)
+            .filter(|p| is_dir_writable(p))
+            .or_else(|| {
+                let t = std::env::temp_dir();
+                is_dir_writable(&t).then_some(t)
+            })
+            .or_else(|| {
+                std::env::current_exe()
+                    .ok()
+                    .and_then(|p| p.parent().map(Path::to_path_buf))
+            })
+            .unwrap_or_else(std::env::temp_dir);
+        base.join(format!(
             "odvp_kv_test_{tag}_{}_{}",
             std::process::id(),
             nanos

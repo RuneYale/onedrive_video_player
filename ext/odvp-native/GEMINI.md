@@ -4,7 +4,7 @@
 Member list
 Cargo.toml: Crate manifest for `odvp-native` depending on `nsh-core`, `nsh-base`, `nsh-platform-windows` (re-exporting `windows` 0.62), `libloading`, `base64`, `serde`, `serde_json`, `log`, `ureq` (`platform-verifier`, `socks-proxy`).
 src/lib.rs: Crate root exporting `#[native_module("odvp-native")]` (`SecretStore`, `MpvRuntime`, `KvStore`) and `#[native_components(windows)]` (`"com.odvp.mpv_video"`).
-src/kv_store.rs: `#[module] KvStore` atomic JSON key-value store (`kv_store.json`) closing temp file handles before Windows rename (`os error 5` bypass) with transient-lock retry and automatic legacy `storage.json` migration.
+src/kv_store.rs: `#[module] KvStore` atomic JSON key-value store (`kv_store.json`) with writable-dir probing, unique temp files, transient-lock retry, in-place Windows fallback on `os error 5`/`32`, and automatic legacy `storage.json` migration.
 src/secret_store.rs: `#[module] SecretStore` invoking `crypt32.dll` DPAPI (`CryptProtectData`/`CryptUnprotectData`, `CRYPTPROTECT_UI_FORBIDDEN`) and `kernel32.dll` `LocalFree`/`GetLastError`, zeroizing decrypted buffers before free.
 src/dll_loader.rs: Cached priority DLL discovery for `libmpv-2.dll`, `libEGL.dll`, `libGLESv2.dll` (exe dir -> `ODVP_NATIVE_DIR` -> workspace ancestors -> `PATH`) with co-located ANGLE pair preference, absolutized altered-search-path loading, async startup warmup, and `#[module] MpvRuntime` (`probe()`, `prewarm_url()`).
 src/mpv_ffi.rs: Dynamic `libmpv-2.dll` FFI table (21 symbols) with process-global `MpvLib::load_cached()`, `#[repr(C)]` ABI structs, `MpvClient`, and deadlock-free `MpvWakeup`.
