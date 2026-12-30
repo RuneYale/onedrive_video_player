@@ -16,10 +16,12 @@ export interface PlayerSeekBarProps {
   buffered: number;
   onSeek: (seconds: number) => void;
   onScrubbingChange?: (scrubbing: boolean) => void;
+  onScrubPreview?: (seconds: number | null) => void;
 }
 
 export function PlayerSeekBar(props: PlayerSeekBarProps) {
   const barWidth = signal(0);
+  const bubbleWidth = signal(56);
   const dragging = signal(false);
   const dragSeconds = signal(0);
   const hoverX = signal<number | null>(null);
@@ -37,14 +39,18 @@ export function PlayerSeekBar(props: PlayerSeekBarProps) {
 
   function handleGrant(e: GestureResponderEvent) {
     if (safeDuration() <= 0) return;
+    const sec = xToSeconds(e.locationX);
     dragging.set(true);
+    dragSeconds.set(sec);
     props.onScrubbingChange?.(true);
-    dragSeconds.set(xToSeconds(e.locationX));
+    props.onScrubPreview?.(sec);
   }
 
   function handleMove(e: GestureResponderEvent) {
     if (!dragging()) return;
-    dragSeconds.set(xToSeconds(e.locationX));
+    const sec = xToSeconds(e.locationX);
+    dragSeconds.set(sec);
+    props.onScrubPreview?.(sec);
   }
 
   function handleRelease(e: GestureResponderEvent) {
@@ -52,6 +58,7 @@ export function PlayerSeekBar(props: PlayerSeekBarProps) {
     const target = xToSeconds(e.locationX);
     dragging.set(false);
     props.onScrubbingChange?.(false);
+    props.onScrubPreview?.(null);
     props.onSeek(target);
   }
 
@@ -91,6 +98,7 @@ export function PlayerSeekBar(props: PlayerSeekBarProps) {
       onResponderTerminate={() => {
         dragging.set(false);
         props.onScrubbingChange?.(false);
+        props.onScrubPreview?.(null);
       }}
       style={{
         height: 22,
@@ -103,16 +111,21 @@ export function PlayerSeekBar(props: PlayerSeekBarProps) {
       {/* Hover / Drag Timestamp Bubble */}
       <If when={(hoverX() !== null || dragging()) && safeDuration() > 0}>
         <View
+          onLayout={(e) => {
+            const w = Math.round(e.bounds.size.width);
+            if (w > 0 && bubbleWidth() !== w) bubbleWidth.set(w);
+          }}
           style={{
             position: "absolute",
             bottom: 24,
             left: Math.max(
               0,
               Math.min(
-                Math.max(0, barWidth() - 72),
+                Math.max(0, barWidth() - bubbleWidth()),
                 (dragging()
                   ? (playedPercent() / 100) * barWidth()
-                  : (hoverX() ?? 0)) - 36,
+                  : (hoverX() ?? 0)) -
+                  bubbleWidth() / 2,
               ),
             ),
             paddingHorizontal: 8,

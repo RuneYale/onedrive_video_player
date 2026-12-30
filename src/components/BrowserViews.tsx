@@ -224,8 +224,8 @@ export function BrowserListTable(props: BrowserListTableProps) {
             <Text
               style={{
                 fontSize: SType.caption,
-                fontWeight: "600",
-                color: palette().subtitle,
+                fontWeight: "500",
+                color: palette().subtitleOther,
                 userSelect: "none",
               }}
             >

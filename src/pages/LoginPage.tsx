@@ -98,6 +98,16 @@ export function LoginPage() {
     }
   }
 
+  async function copyAndOpen(code: string, uri: string) {
+    try {
+      await Clipboard.writeText(code);
+      toastStore.show(t("login.toastCodeCopied"));
+    } catch {
+      // Proceed to open browser even if clipboard write fails
+    }
+    await openVerificationPage(uri);
+  }
+
   return (
     <View
       style={{
@@ -413,14 +423,16 @@ export function LoginPage() {
                     <SSecondaryButton
                       label={t("login.copyCode")}
                       icon="copy"
-                      style={{ flex: 1 }}
+                      style={{ flex: 0.9 }}
                       onPress={() => void copyCode(dc().userCode)}
                     />
                     <SPrimaryButton
-                      label={t("login.openSignInPage")}
+                      label={t("login.copyAndOpen")}
                       icon="openExternal"
-                      style={{ flex: 1.35 }}
-                      onPress={() => void openVerificationPage(dc().verificationUri)}
+                      style={{ flex: 1.5 }}
+                      onPress={() =>
+                        void copyAndOpen(dc().userCode, dc().verificationUri)
+                      }
                     />
                   </View>
 

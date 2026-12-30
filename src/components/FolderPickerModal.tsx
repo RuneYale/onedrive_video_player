@@ -29,6 +29,7 @@ export interface FolderPickerModalProps {
 export function FolderPickerModal(props: FolderPickerModalProps) {
   const path = signal<Crumb[]>([{ id: "root", name: "OneDrive" }]);
   const folders = signal<DriveItem[]>([]);
+  const selectedItem = signal<DriveItem | null>(null);
   const loading = signal(false);
   const error = signal<unknown>(null);
 
@@ -41,6 +42,7 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
     const seq = ++loadSeq;
     loading.set(true);
     error.set(null);
+    selectedItem.set(null);
     try {
       const items = await driveStore.listFolderOnce(folderId);
       if (seq !== loadSeq) return;
@@ -83,6 +85,7 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
   }
 
   function jumpTo(index: number) {
+    if (index === path().length - 1) return;
     const next = path().slice(0, index + 1);
     if (next.length === 0) return;
     path.set(next);
@@ -95,10 +98,20 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
   }
 
   function confirmCurrent() {
-    const cur = currentCrumb();
-    props.onSelect(cur.id, cur.name);
+    const picked = selectedItem();
+    if (picked) {
+      props.onSelect(picked.id, picked.name);
+    } else {
+      const cur = currentCrumb();
+      props.onSelect(cur.id, cur.name);
+    }
     props.onClose();
   }
+
+  const targetName = () => {
+    const picked = selectedItem();
+    return picked ? picked.name : crumbLabel(currentCrumb());
+  };
 
   return (
     <Dialog
@@ -228,7 +241,9 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
                       <SGlyph name="caretRight" size={11} color={palette().chevron} />
                     </If>
                     <View
-                      onPress={() => jumpTo(idx())}
+                      role={isLast() ? undefined : "button"}
+                      accessibilityLabel={isLast() ? undefined : crumbLabel(crumb())}
+                      onPress={isLast() ? undefined : () => jumpTo(idx())}
                       style={{
                         paddingHorizontal: 8,
                         paddingVertical: 4,
@@ -236,9 +251,9 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
                         backgroundColor: isLast() ? palette().card : "transparent",
                         borderWidth: isLast() ? SHair.thin : 0,
                         borderColor: isLast() ? palette().border : "transparent",
-                        cursor: "pointer",
+                        cursor: isLast() ? "default" : "pointer",
                       }}
-                      hoverStyle={{ backgroundColor: palette().cardHover }}
+                      hoverStyle={isLast() ? undefined : { backgroundColor: palette().cardHover }}
                     >
                       <Text
                         style={{
@@ -292,70 +307,111 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
                     >
                       <Each of={folders()} key={(item) => item.id}>
                         {(item) => {
+                          const isSelected = () =>
+                            selectedItem()?.id === item().id;
                           const isSelectedRoot = () =>
                             props.currentRootId === item().id;
                           return (
                             <View
-                              onPress={() => enterFolder(item())}
                               style={{
                                 flexDirection: "row",
                                 alignItems: "center",
-                                gap: 12,
+                                gap: 8,
                                 paddingHorizontal: 16,
-                                paddingVertical: 11,
+                                paddingVertical: 8,
+                                backgroundColor: isSelected()
+                                  ? palette().accentTint
+                                  : "transparent",
                                 borderBottomWidth: SHair.thin,
                                 borderBottomColor: palette().divider,
-                                cursor: "pointer",
                               }}
-                              hoverStyle={{ backgroundColor: palette().cardHover }}
-                              activeStyle={{ backgroundColor: palette().cardPressed }}
+                              hoverStyle={{
+                                backgroundColor: isSelected()
+                                  ? palette().accentTintStrong
+                                  : palette().cardHover,
+                              }}
                             >
                               <View
+                                role="button"
+                                accessibilityLabel={item().name}
+                                onPress={(e) => {
+                                  if (e.clickCount >= 2) {
+                                    enterFolder(item());
+                                    return;
+                                  }
+                                  selectedItem.set(isSelected() ? null : item());
+                                }}
                                 style={{
-                                  width: 32,
-                                  height: 32,
-                                  borderRadius: SRadii.sm,
+                                  flex: 1,
+                                  minWidth: 0,
+                                  flexDirection: "row",
                                   alignItems: "center",
-                                  justifyContent: "center",
-                                  backgroundColor: palette().accentTint,
+                                  gap: 12,
+                                  paddingVertical: 3,
+                                  cursor: "pointer",
                                 }}
                               >
-                                <SGlyph name="folder" size={16} color={palette().accent} />
-                              </View>
-                              <View style={{ flex: 1, minWidth: 0 }}>
-                                <Text
+                                <View
                                   style={{
-                                    fontSize: 13.5,
-                                    fontWeight: "500",
-                                    color: palette().title,
-                                    numberOfLines: 1,
-                                    textOverflow: "ellipsis",
-                                    userSelect: "none",
+                                    width: 32,
+                                    height: 32,
+                                    borderRadius: SRadii.sm,
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    backgroundColor: isSelected()
+                                      ? palette().accentTintStrong
+                                      : palette().accentTint,
                                   }}
                                 >
-                                  {item().name}
-                                </Text>
-                                <If when={isSelectedRoot()}>
+                                  <SGlyph name="folder" size={16} color={palette().accent} />
+                                </View>
+                                <View style={{ flex: 1, minWidth: 0 }}>
                                   <Text
                                     style={{
-                                      fontSize: 11.5,
-                                      color: palette().accentText,
+                                      fontSize: 13.5,
+                                      fontWeight: isSelected() ? "600" : "500",
+                                      color: isSelected()
+                                        ? palette().accentText
+                                        : palette().title,
+                                      numberOfLines: 1,
+                                      textOverflow: "ellipsis",
                                       userSelect: "none",
                                     }}
                                   >
-                                    {t("folderPicker.currentLibraryRoot")}
+                                    {item().name}
                                   </Text>
+                                  <If when={isSelectedRoot()}>
+                                    <Text
+                                      style={{
+                                        fontSize: 11.5,
+                                        color: palette().accentText,
+                                        userSelect: "none",
+                                      }}
+                                    >
+                                      {t("folderPicker.currentLibraryRoot")}
+                                    </Text>
+                                  </If>
+                                </View>
+                                <If when={isSelected()}>
+                                  <SGlyph name="check" size={14} color={palette().accent} />
                                 </If>
                               </View>
-                              <SSecondaryButton
-                                label={t("common.select")}
-                                compact
-                                onPress={() => {
-                                  props.onSelect(item().id, item().name);
-                                  props.onClose();
+                              <View
+                                role="button"
+                                accessibilityLabel={t("folderPicker.openFolder")}
+                                onPress={() => enterFolder(item())}
+                                style={{
+                                  width: 28,
+                                  height: 28,
+                                  borderRadius: SRadii.xs,
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  cursor: "pointer",
                                 }}
-                              />
-                              <SGlyph name="caretRight" size={12} color={palette().chevron} />
+                                hoverStyle={{ backgroundColor: palette().cardPressed }}
+                              >
+                                <SGlyph name="caretRight" size={12} color={palette().chevron} />
+                              </View>
                             </View>
                           );
                         }}
@@ -413,7 +469,7 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
               onPress={props.onClose}
             />
             <SPrimaryButton
-              label={t("folderPicker.useThisFolder")}
+              label={t("folderPicker.useFolderName", { name: targetName() })}
               icon="check"
               compact
               onPress={confirmCurrent}

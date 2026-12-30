@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
-import { Text, View } from "nsh";
+import { Text, View, signal } from "nsh";
 import { Slider } from "nsh/base";
 import { t } from "../i18n";
 import type { DriveItem } from "../models/drive";
@@ -90,7 +90,10 @@ export interface PlayerOverlaysProps {
 }
 
 export function PlayerOverlays(props: PlayerOverlaysProps) {
-  const rightInset = () => (props.playlistOpen ? PLAYLIST_DRAWER_WIDTH : 0);
+  const scrubPreview = signal<number | null>(null);
+  const hasPlaylist = () => props.playlist.length > 1;
+  const rightInset = () => (props.playlistOpen && hasPlaylist() ? PLAYLIST_DRAWER_WIDTH : 0);
+  const displayPosition = () => scrubPreview() ?? props.position;
 
   return (
     <View
@@ -190,7 +193,7 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
               iconSize={15}
               onPress={props.onOpenSubtitleStyle}
             />
-            <If when={props.playlist.length > 0}>
+            <If when={hasPlaylist()}>
               <View
                 role="button"
                 accessibilityLabel={t("player.togglePlaylist")}
@@ -280,18 +283,16 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
         </View>
       </If>
 
-      {/* Center Transient HUD Capsule */}
+      {/* Upper-Center Transient HUD Capsule (never collides with center buffering pill) */}
       <If when={props.error ? null : props.hud}>
         {(hud) => (
           <View
             style={{
               position: "absolute",
-              top: 0,
-              bottom: 0,
+              top: 52,
               left: 0,
               right: rightInset(),
               alignItems: "center",
-              justifyContent: "center",
               pointerEvents: "none",
               zIndex: 18,
             }}
@@ -422,6 +423,7 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
             buffered={props.buffered}
             onSeek={props.onSeek}
             onScrubbingChange={props.onScrubbingChange}
+            onScrubPreview={(sec) => scrubPreview.set(sec)}
           />
 
           <View
@@ -434,15 +436,17 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
           >
             {/* Left Transport + Volume + Time */}
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <SIconButton
-                icon="skipPrevious"
-                label={t("player.previousVideo")}
-                dark
-                size={32}
-                iconSize={15}
-                disabled={!props.hasPrev}
-                onPress={props.onPrev}
-              />
+              <If when={hasPlaylist()}>
+                <SIconButton
+                  icon="skipPrevious"
+                  label={t("player.previousVideo")}
+                  dark
+                  size={32}
+                  iconSize={15}
+                  disabled={!props.hasPrev}
+                  onPress={props.onPrev}
+                />
+              </If>
               <View
                 role="button"
                 accessibilityLabel={
@@ -468,15 +472,17 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
                   color="#FFFFFF"
                 />
               </View>
-              <SIconButton
-                icon="skipNext"
-                label={t("player.nextVideo")}
-                dark
-                size={32}
-                iconSize={15}
-                disabled={!props.hasNext}
-                onPress={props.onNext}
-              />
+              <If when={hasPlaylist()}>
+                <SIconButton
+                  icon="skipNext"
+                  label={t("player.nextVideo")}
+                  dark
+                  size={32}
+                  iconSize={15}
+                  disabled={!props.hasNext}
+                  onPress={props.onNext}
+                />
+              </If>
 
               {/* Inline Volume */}
               <View
@@ -540,7 +546,7 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
                   userSelect: "none",
                 }}
               >
-                {`${formatDuration(Math.floor(props.position))} / ${formatDuration(Math.floor(props.duration))}`}
+                {`${formatDuration(Math.floor(displayPosition()))} / ${formatDuration(Math.floor(props.duration))}`}
               </Text>
             </View>
 
@@ -581,7 +587,7 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
       </If>
 
       {/* Right-Side 300px Playlist Drawer */}
-      <If when={props.playlistOpen}>
+      <If when={props.playlistOpen && hasPlaylist()}>
         <PlayerPlaylistDrawer
           items={props.playlist}
           currentId={props.currentVideoId}

@@ -36,6 +36,7 @@ export interface RecentPageProps {
   active?: boolean;
   modalOpen?: boolean;
   onPlayRecent: (item: RecentPlayItem, fromBeginning?: boolean) => void;
+  onBrowse?: () => void;
 }
 
 export function RecentPage(props: RecentPageProps) {
@@ -246,8 +247,14 @@ export function RecentPage(props: RecentPageProps) {
                 ? t("recent.emptyNoMatchMessage", { query: query().trim() })
                 : t("recent.emptyNoHistoryMessage")
             }
-            actionLabel={query().trim() ? t("common.clearFilter") : undefined}
-            onAction={query().trim() ? () => query.set("") : undefined}
+            actionLabel={
+              query().trim()
+                ? t("common.clearFilter")
+                : props.onBrowse
+                  ? t("recent.browseLibrary")
+                  : undefined
+            }
+            onAction={query().trim() ? () => query.set("") : props.onBrowse}
           />
         }
       >

@@ -546,6 +546,7 @@ export function DesktopShell(props: DesktopShellProps) {
                 active={activeTab() === "recent"}
                 modalOpen={folderPickerOpen()}
                 onPlayRecent={handlePlayRecent}
+                onBrowse={() => selectTab("browse")}
               />
             </View>
           </If>

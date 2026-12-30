@@ -265,6 +265,9 @@ export function PlayerTrackPopover(props: PlayerTrackPopoverProps) {
           >
             {trackLabel()}
           </Text>
+          <If when={props.audioChoices.length > 1}>
+            <SGlyph name="headphones" size={12} color="rgba(255, 255, 255, 0.78)" />
+          </If>
         </View>
       }
     >

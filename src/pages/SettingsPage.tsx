@@ -188,7 +188,7 @@ export function SettingsPage(props: SettingsPageProps) {
                 ? t("settings.currentLibraryRoot")
                 : t("settings.selectFolderToStart")
             }
-            divider
+            divider={folderStore.selectedFolder()?.id !== "root"}
             trailing={
               <SSecondaryButton
                 label={t("common.change")}
@@ -197,15 +197,17 @@ export function SettingsPage(props: SettingsPageProps) {
               />
             }
           />
-          <SListRow
-            icon="cloud"
-            title={t("browser.useWholeOneDrive")}
-            subtitle={t("settings.useWholeOneDriveSubtitle")}
-            onPress={() => {
-              void folderStore.select({ id: "root", name: "OneDrive" });
-              toastStore.show(t("settings.toastLibraryRootOneDrive"));
-            }}
-          />
+          <If when={folderStore.selectedFolder()?.id !== "root"}>
+            <SListRow
+              icon="cloud"
+              title={t("browser.useWholeOneDrive")}
+              subtitle={t("settings.useWholeOneDriveSubtitle")}
+              onPress={() => {
+                void folderStore.select({ id: "root", name: "OneDrive" });
+                toastStore.show(t("settings.toastLibraryRootOneDrive"));
+              }}
+            />
+          </If>
         </SCardSection>
 
         {/* Display Language Section */}

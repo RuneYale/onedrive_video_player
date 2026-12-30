@@ -198,12 +198,22 @@ export function BrowserPage(props: BrowserPageProps) {
                     <SGlyph name="caretRight" size={11} color={palette().chevron} />
                   </If>
                   <View
-                    onPress={() => {
-                      if (!isLast()) {
-                        query.set("");
-                        void driveStore.jumpTo(idx());
-                      }
-                    }}
+                    role={isLast() ? undefined : "button"}
+                    accessibilityLabel={
+                      isLast()
+                        ? undefined
+                        : crumb().id === "root"
+                          ? t("common.oneDrive")
+                          : crumb().name
+                    }
+                    onPress={
+                      isLast()
+                        ? undefined
+                        : () => {
+                            query.set("");
+                            void driveStore.jumpTo(idx());
+                          }
+                    }
                     style={{
                       paddingHorizontal: 8,
                       paddingVertical: 4,
@@ -278,25 +288,27 @@ export function BrowserPage(props: BrowserPageProps) {
           </If>
         </View>
 
-        {/* Sort Controls */}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          <SSegmentedControl
-            compact
-            options={getSortOptions()}
-            value={desktopUiStore.sortField()}
-            onChange={(field) => void desktopUiStore.setSort(field)}
-          />
-          <SIconButton
-            icon={
-              desktopUiStore.sortAscending() ? "sortAscending" : "sortDescending"
-            }
-            label={t("browser.toggleSortOrder")}
-            size={30}
-            onPress={() =>
-              void desktopUiStore.setSortAscending(!desktopUiStore.sortAscending())
-            }
-          />
-        </View>
+        {/* Sort Controls (Grid mode only; List mode sorts via column headers) */}
+        <If when={desktopUiStore.viewMode() === "grid"}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <SSegmentedControl
+              compact
+              options={getSortOptions()}
+              value={desktopUiStore.sortField()}
+              onChange={(field) => void desktopUiStore.setSort(field)}
+            />
+            <SIconButton
+              icon={
+                desktopUiStore.sortAscending() ? "sortAscending" : "sortDescending"
+              }
+              label={t("browser.toggleSortOrder")}
+              size={30}
+              onPress={() =>
+                void desktopUiStore.setSortAscending(!desktopUiStore.sortAscending())
+              }
+            />
+          </View>
+        </If>
 
         {/* View Mode Switch */}
         <SSegmentedControl

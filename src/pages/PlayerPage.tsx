@@ -580,7 +580,7 @@ export function PlayerPage(props: PlayerPageProps) {
     singleClickTimer = setTimeout(() => {
       singleClickTimer = undefined;
       togglePlay();
-    }, 210);
+    }, 160);
   }
 
   function handleSurfaceWheel(e: WheelEvent) {

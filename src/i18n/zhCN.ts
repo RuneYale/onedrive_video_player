@@ -70,6 +70,7 @@ export const zhCN: Record<TranslationKey, string> = {
     "复制下方验证码，打开 Microsoft 验证页面并确认授权。",
   "login.verificationCode": "验证码",
   "login.copyCode": "复制验证码",
+  "login.copyAndOpen": "复制验证码并打开浏览器",
   "login.openSignInPage": "打开登录页面",
   "login.waitingConfirm": "正在等待授权确认…",
   "login.toastCodeCopied": "验证码已复制",
@@ -119,6 +120,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "recent.emptyNoHistoryTitle": "暂无播放记录",
   "recent.emptyNoHistoryMessage":
     "观看过的视频会显示在这里，并自动保留断点续播进度。",
+  "recent.browseLibrary": "浏览媒体库",
 
   // Settings Page
   "settings.title": "设置",
@@ -178,6 +180,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "folderPicker.loadingFolders": "正在加载 OneDrive 文件夹…",
   "folderPicker.location": "当前位置：{name}",
   "folderPicker.useThisFolder": "使用此文件夹",
+  "folderPicker.useFolderName": "使用“{name}”",
+  "folderPicker.openFolder": "进入文件夹",
 
   // Subtitle Style Studio
   "subtitleStudio.title": "字幕样式",

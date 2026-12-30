@@ -71,6 +71,7 @@ export const en = {
     "Copy the code below, open Microsoft’s verification page, and approve access.",
   "login.verificationCode": "Verification code",
   "login.copyCode": "Copy code",
+  "login.copyAndOpen": "Copy code & open browser",
   "login.openSignInPage": "Open sign-in page",
   "login.waitingConfirm": "Waiting for confirmation…",
   "login.toastCodeCopied": "Verification code copied",
@@ -121,6 +122,7 @@ export const en = {
   "recent.emptyNoHistoryTitle": "No recent playback yet",
   "recent.emptyNoHistoryMessage":
     "Videos you watch will appear here with automatic resume positions.",
+  "recent.browseLibrary": "Browse library",
 
   // Settings Page
   "settings.title": "Settings",
@@ -182,6 +184,8 @@ export const en = {
   "folderPicker.loadingFolders": "Loading OneDrive folders…",
   "folderPicker.location": "Location: {name}",
   "folderPicker.useThisFolder": "Use this folder",
+  "folderPicker.useFolderName": 'Use "{name}"',
+  "folderPicker.openFolder": "Open folder",
 
   // Subtitle Style Studio
   "subtitleStudio.title": "Subtitle appearance",
