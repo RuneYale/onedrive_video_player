@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on Storage from "nsh"
- * [OUTPUT]: exports KeyValueStorage interface, nshStorageAdapter, and createMemoryStorage test helper
- * [POS]: services/ thin persistence boundary decoupling storage-backed services and stores from NSH Storage
+ * [OUTPUT]: exports KeyValueStorage interface, nshStorageAdapter (serialized with Windows transient-lock retry), and createMemoryStorage test helper
+ * [POS]: services/ single persistence boundary decoupling storage-backed services and stores from NSH Storage; serializes all writes to prevent Windows storage.json rename races (os error 5)
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
@@ -18,11 +18,58 @@ export interface KeyValueStorage {
   removeItem(key: string): Promise<void>;
 }
 
-/** Production adapter backed directly by NSH persistent `Storage`. */
+const WRITE_RETRY_DELAYS_MS = [40, 120, 250] as const;
+
+let writeChain: Promise<void> = Promise.resolve();
+
+function isTransientLockError(err: unknown): boolean {
+  const msg = String(err ?? "").toLowerCase();
+  return (
+    msg.includes("os error 5") ||
+    msg.includes("os error 32") ||
+    msg.includes("access is denied") ||
+    msg.includes("拒绝访问") ||
+    msg.includes("being used by another process")
+  );
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function runWithRetry(op: () => Promise<void>): Promise<void> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await op();
+      return;
+    } catch (err) {
+      if (attempt >= WRITE_RETRY_DELAYS_MS.length || !isTransientLockError(err)) {
+        throw err;
+      }
+      await delay(WRITE_RETRY_DELAYS_MS[attempt]);
+    }
+  }
+}
+
+/**
+ * Serializes all Storage mutations globally so concurrent stores (drive cache,
+ * playback progress, OAuth tokens, window placement) never race on Windows
+ * `storage.json` atomic rename (`MoveFileExW` -> os error 5).
+ */
+function enqueueStorageWrite(op: () => Promise<void>): Promise<void> {
+  const next = writeChain.then(
+    () => runWithRetry(op),
+    () => runWithRetry(op),
+  );
+  writeChain = next.catch(() => {});
+  return next;
+}
+
+/** Production adapter backed by NSH persistent `Storage` with serialized writes. */
 export const nshStorageAdapter: KeyValueStorage = {
   getItem: (key) => Storage.getItem(key),
-  setItem: (key, value) => Storage.setItem(key, value),
-  removeItem: (key) => Storage.removeItem(key),
+  setItem: (key, value) => enqueueStorageWrite(() => Storage.setItem(key, value)),
+  removeItem: (key) => enqueueStorageWrite(() => Storage.removeItem(key)),
 };
 
 /** In-memory `KeyValueStorage` implementation for deterministic unit tests. */

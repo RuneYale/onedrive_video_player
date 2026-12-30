@@ -1,16 +1,17 @@
 /**
- * [INPUT]: depends on View, Text, Storage, signal, effect, cleanup, keymap from nsh; depends on currentWindow from nsh/desktop; depends on t, TranslationKey from ../i18n; depends on DriveItem from ../models/drive; depends on RecentPlayItem from ../models/playback; depends on authStore, desktopUiStore, driveStore, folderStore from ../stores/; depends on SGlyphName from ../theme/glyphs; depends on palette, SRadii, SHair from ../theme/smartisan; depends on DesktopTitleBar, FolderPickerModal, SGlyph, SIconButton, toastStore from ../components/; depends on BrowserPage, RecentPage, SettingsPage
+ * [INPUT]: depends on View, Text, signal, effect, cleanup, keymap from nsh; depends on currentWindow from nsh/desktop; depends on t, TranslationKey from ../i18n; depends on DriveItem from ../models/drive; depends on RecentPlayItem from ../models/playback; depends on nshStorageAdapter from ../services/storageAdapter; depends on authStore, desktopUiStore, driveStore, folderStore from ../stores/; depends on SGlyphName from ../theme/glyphs; depends on palette, SRadii, SHair from ../theme/smartisan; depends on DesktopTitleBar, FolderPickerModal, SGlyph, SIconButton, toastStore from ../components/; depends on BrowserPage, RecentPage, SettingsPage
  * [OUTPUT]: exports DesktopShell authenticated desktop layout and PlayerLaunchRequest interface
  * [POS]: main signed-in application shell in src/pages/, hosting collapsible sidebar, tab routing, folder picker modal, and window placement persistence
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
-import { Storage, Text, View, cleanup, effect, keymap, signal } from "nsh";
+import { Text, View, cleanup, effect, keymap, signal } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import type { WindowPlacement, WindowRef } from "nsh/desktop";
 import { type TranslationKey, t } from "../i18n";
 import type { DriveItem } from "../models/drive";
 import type { RecentPlayItem } from "../models/playback";
+import { nshStorageAdapter } from "../services/storageAdapter";
 import { authStore } from "../stores/authStore";
 import { desktopUiStore } from "../stores/desktopUiStore";
 import { driveStore } from "../stores/driveStore";
@@ -76,7 +77,8 @@ export function DesktopShell(props: DesktopShellProps) {
   // Restore saved window placement once on mount
   if (win) {
     const activeWin = win;
-    void Storage.getItem(WINDOW_PLACEMENT_KEY)
+    void nshStorageAdapter
+      .getItem(WINDOW_PLACEMENT_KEY)
       .then((raw) => {
         if (!raw) return;
         const parsed = JSON.parse(raw) as WindowPlacement;
@@ -90,10 +92,9 @@ export function DesktopShell(props: DesktopShellProps) {
     const persistPlacement = () => {
       const state = activeWin.state();
       if (!state?.placement) return;
-      void Storage.setItem(
-        WINDOW_PLACEMENT_KEY,
-        JSON.stringify(state.placement),
-      ).catch(() => {});
+      void nshStorageAdapter
+        .setItem(WINDOW_PLACEMENT_KEY, JSON.stringify(state.placement))
+        .catch(() => {});
     };
 
     const schedulePersist = () => {

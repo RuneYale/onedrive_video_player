@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on View, Text, signal from nsh; depends on currentWindow from nsh/desktop; depends on t from ../i18n; depends on palette, PLAYER_SURFACE, SHair, SRadii from ../theme/smartisan; depends on SGlyph
- * [OUTPUT]: exports DesktopTitleBar custom 36px Windows desktop title bar component
- * [POS]: chrome header in src/components/, rendered at top of DesktopShell, LoginPage, and PlayerPage (dark mode)
+ * [OUTPUT]: exports DesktopTitleBar custom 38px Smartisan OS desktop title bar component and DESKTOP_TITLE_BAR_HEIGHT
+ * [POS]: chrome header in src/components/, rendered at top of DesktopShell, LoginPage, and PlayerPage (dark mode) with bespoke Smartisan gradient and tactile rounded window buttons
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
@@ -13,7 +13,7 @@ import { t } from "../i18n";
 import { PLAYER_SURFACE, SHair, SRadii, palette } from "../theme/smartisan";
 import { SGlyph } from "./SGlyph";
 
-export const DESKTOP_TITLE_BAR_HEIGHT = 36;
+export const DESKTOP_TITLE_BAR_HEIGHT = 38;
 
 export interface DesktopTitleBarProps {
   title?: string;
@@ -37,14 +37,26 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
   const closeHovered = signal(false);
 
   const bgColor = () => (props.dark ? PLAYER_SURFACE : palette().appBar);
+  const bgGradient = () =>
+    props.dark
+      ? "linear-gradient(180deg, #121218 0%, #0B0B0F 100%)"
+      : palette().isDark
+        ? "linear-gradient(180deg, #252525 0%, #1D1D1D 100%)"
+        : "linear-gradient(180deg, #FFFFFF 0%, #F4F4F4 100%)";
   const borderColor = () =>
     props.dark ? "rgba(255, 255, 255, 0.08)" : palette().appBarBorder;
   const fgColor = () =>
-    props.dark ? "rgba(255, 255, 255, 0.90)" : palette().title;
+    props.dark ? "rgba(255, 255, 255, 0.92)" : palette().title;
   const mutedFg = () =>
     props.dark ? "rgba(255, 255, 255, 0.72)" : palette().titleOther;
-  const hoverBg = () =>
-    props.dark ? "rgba(255, 255, 255, 0.10)" : palette().cardPressed;
+  const ctrlBg = () =>
+    props.dark ? "rgba(255, 255, 255, 0.07)" : palette().card;
+  const ctrlBorder = () =>
+    props.dark ? "rgba(255, 255, 255, 0.12)" : palette().border;
+  const ctrlHoverBg = () =>
+    props.dark ? "rgba(255, 255, 255, 0.15)" : palette().knobHoverBottom;
+  const ctrlActiveBg = () =>
+    props.dark ? "rgba(255, 255, 255, 0.22)" : palette().knobPressedTop;
 
   return (
     <If when={!isFullscreen()}>
@@ -56,9 +68,11 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
           flexDirection: "row",
           alignItems: "center",
           backgroundColor: bgColor(),
+          backgroundImage: bgGradient(),
           borderBottomWidth: SHair.base,
           borderBottomColor: borderColor(),
           paddingLeft: 12,
+          paddingRight: 10,
         }}
       >
         {/* Left: Back button or App emblem + Title */}
@@ -69,7 +83,7 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
             gap: 8,
             flex: 1,
             minWidth: 0,
-            opacity: isFocused() ? 1 : 0.55,
+            opacity: isFocused() ? 1 : 0.58,
           }}
         >
           <If
@@ -77,14 +91,18 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
             else={
               <View
                 style={{
-                  width: 20,
-                  height: 20,
-                  borderRadius: SRadii.xs,
+                  width: 22,
+                  height: 22,
+                  borderRadius: SRadii.sm,
                   alignItems: "center",
                   justifyContent: "center",
                   backgroundColor: props.dark
                     ? "rgba(91, 135, 235, 0.24)"
                     : palette().accentTint,
+                  borderWidth: SHair.thin,
+                  borderColor: props.dark
+                    ? "rgba(91, 135, 235, 0.42)"
+                    : palette().accentTintStrong,
                 }}
               >
                 <SGlyph name="film" size={12} color={palette().accent} />
@@ -99,14 +117,18 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
               style={{
                 width: 26,
                 height: 26,
-                borderRadius: SRadii.xs,
+                borderRadius: SRadii.sm,
                 alignItems: "center",
                 justifyContent: "center",
+                backgroundColor: ctrlBg(),
+                borderWidth: SHair.thin,
+                borderColor: ctrlBorder(),
                 cursor: "pointer",
               }}
-              hoverStyle={{ backgroundColor: hoverBg() }}
+              hoverStyle={{ backgroundColor: ctrlHoverBg() }}
+              activeStyle={{ backgroundColor: ctrlActiveBg() }}
             >
-              <SGlyph name="arrowLeft" size={14} color={fgColor()} />
+              <SGlyph name="arrowLeft" size={13} color={fgColor()} />
             </View>
           </If>
 
@@ -116,7 +138,7 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
             style={{
               flex: 1,
               fontSize: 12.5,
-              fontWeight: "500",
+              fontWeight: "600",
               color: fgColor(),
               userSelect: "none",
               numberOfLines: 1,
@@ -134,7 +156,7 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
             style={{
               flexDirection: "row",
               alignItems: "center",
-              opacity: isFocused() ? 1 : 0.55,
+              opacity: isFocused() ? 1 : 0.58,
               marginHorizontal: 8,
             }}
           >
@@ -142,39 +164,53 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
           </View>
         </If>
 
-        {/* Right: Windows Caption Controls */}
+        {/* Right: Custom Smartisan Tactile Rounded Window Controls */}
         <View
           desktop={{ windowDrag: false }}
           style={{
             flexDirection: "row",
             alignItems: "center",
-            height: DESKTOP_TITLE_BAR_HEIGHT,
-            opacity: isFocused() ? 1 : 0.55,
+            gap: 6,
+            opacity: isFocused() ? 1 : 0.58,
           }}
         >
+          {/* Minimize */}
           <View
             desktop={{ windowControl: "minimize" }}
             role="button"
             accessibilityLabel={t("common.minimize")}
             onPress={() => win?.minimize()}
             style={{
-              width: 46,
-              height: DESKTOP_TITLE_BAR_HEIGHT,
+              width: 26,
+              height: 24,
+              borderRadius: SRadii.sm,
+              backgroundColor: ctrlBg(),
+              borderWidth: SHair.thin,
+              borderColor: ctrlBorder(),
+              boxShadow: props.dark ? undefined : palette().buttonShadow,
               alignItems: "center",
               justifyContent: "center",
-              cursor: "default",
+              cursor: "pointer",
             }}
-            hoverStyle={{ backgroundColor: hoverBg() }}
+            hoverStyle={{
+              backgroundColor: ctrlHoverBg(),
+              borderColor: props.dark
+                ? "rgba(255, 255, 255, 0.22)"
+                : palette().borderStrong,
+            }}
+            activeStyle={{ backgroundColor: ctrlActiveBg() }}
           >
             <View
               style={{
-                width: 10,
-                height: 1.2,
+                width: 9,
+                height: 1.5,
+                borderRadius: 1,
                 backgroundColor: mutedFg(),
               }}
             />
           </View>
 
+          {/* Maximize / Restore */}
           <View
             desktop={{ windowControl: "maximize" }}
             role="button"
@@ -185,13 +221,24 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
               win?.setMode(isMaximized() ? "normal" : "maximized")
             }
             style={{
-              width: 46,
-              height: DESKTOP_TITLE_BAR_HEIGHT,
+              width: 26,
+              height: 24,
+              borderRadius: SRadii.sm,
+              backgroundColor: ctrlBg(),
+              borderWidth: SHair.thin,
+              borderColor: ctrlBorder(),
+              boxShadow: props.dark ? undefined : palette().buttonShadow,
               alignItems: "center",
               justifyContent: "center",
-              cursor: "default",
+              cursor: "pointer",
             }}
-            hoverStyle={{ backgroundColor: hoverBg() }}
+            hoverStyle={{
+              backgroundColor: ctrlHoverBg(),
+              borderColor: props.dark
+                ? "rgba(255, 255, 255, 0.22)"
+                : palette().borderStrong,
+            }}
+            activeStyle={{ backgroundColor: ctrlActiveBg() }}
           >
             <If
               when={isMaximized()}
@@ -200,9 +247,9 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
                   style={{
                     width: 9,
                     height: 9,
-                    borderWidth: 1.2,
+                    borderWidth: 1.4,
                     borderColor: mutedFg(),
-                    borderRadius: 1,
+                    borderRadius: 2,
                   }}
                 />
               }
@@ -213,11 +260,11 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
                     position: "absolute",
                     top: 0,
                     right: 0,
-                    width: 8,
-                    height: 8,
-                    borderWidth: 1.2,
+                    width: 7.5,
+                    height: 7.5,
+                    borderWidth: 1.3,
                     borderColor: mutedFg(),
-                    borderRadius: 1,
+                    borderRadius: 1.5,
                   }}
                 />
                 <View
@@ -225,18 +272,19 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
                     position: "absolute",
                     bottom: 0,
                     left: 0,
-                    width: 8,
-                    height: 8,
-                    borderWidth: 1.2,
+                    width: 7.5,
+                    height: 7.5,
+                    borderWidth: 1.3,
                     borderColor: mutedFg(),
-                    backgroundColor: bgColor(),
-                    borderRadius: 1,
+                    backgroundColor: ctrlBg(),
+                    borderRadius: 1.5,
                   }}
                 />
               </View>
             </If>
           </View>
 
+          {/* Close (Smartisan Red Tactile Accent) */}
           <View
             desktop={{ windowControl: "close" }}
             role="button"
@@ -245,17 +293,29 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
             onMouseEnter={() => closeHovered.set(true)}
             onMouseLeave={() => closeHovered.set(false)}
             style={{
-              width: 46,
-              height: DESKTOP_TITLE_BAR_HEIGHT,
+              width: 26,
+              height: 24,
+              borderRadius: SRadii.sm,
+              backgroundColor: ctrlBg(),
+              borderWidth: SHair.thin,
+              borderColor: ctrlBorder(),
+              boxShadow: props.dark ? undefined : palette().buttonShadow,
               alignItems: "center",
               justifyContent: "center",
-              cursor: "default",
+              cursor: "pointer",
             }}
-            hoverStyle={{ backgroundColor: "#CD3F3A" }}
+            hoverStyle={{
+              backgroundColor: palette().red,
+              borderColor: palette().red,
+            }}
+            activeStyle={{
+              backgroundColor: "#B3332F",
+              borderColor: "#B3332F",
+            }}
           >
             <SGlyph
               name="close"
-              size={12}
+              size={11}
               color={closeHovered() ? "#FFFFFF" : mutedFg()}
             />
           </View>

@@ -19,4 +19,11 @@ ext/odvp-native/Cargo.toml - Rust native extension crate manifest targeting `nsh
 README.md - Project setup, architecture overview, and usage documentation
 </config>
 
+<coding_standards>
+- 架构与控制流：遵循高内聚、低耦合原则；优先采用线性控制流，避免深层嵌套。
+- 接口与参数：显式暴露内部状态与参数，仅在面向用户的外部接口设置默认值。
+- 代码与静态约束：保持代码自解释，不编写文档与解释性注释，仅保留少量阐明设计动因（Why）的注释；以静态检查（Lint）替代人为约定。
+- 测试策略：单元测试禁用 Mock，统一采用集成测试模式（允许启动辅助服务）；执行完整的文档驱动端到端（E2E）测试。
+</coding_standards>
+
 [PROTOCOL]: Update this header on change, then check GEMINI.md

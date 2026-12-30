@@ -159,7 +159,7 @@ mount(() => (
   <Window
     id="main"
     title={t("app.name")}
-    titleBar={{ style: "hidden", height: 36, controls: "app" }}
+    titleBar={{ style: "hidden", height: 38, controls: "app" }}
     defaultSize={{ width: 1240, height: 800 }}
     minSize={{ width: 920, height: 600 }}
     restoreBounds={true}
