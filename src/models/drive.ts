@@ -77,8 +77,18 @@ export const SUBTITLE_EXTENSIONS = [
   ".sbv",
 ] as const;
 
+/** 5 companion subtitle font file extensions (for ASS/SSA `sub-fonts-dir`). */
+export const FONT_EXTENSIONS = [
+  ".ttf",
+  ".otf",
+  ".ttc",
+  ".woff",
+  ".woff2",
+] as const;
+
 const VIDEO_EXT_SET: ReadonlySet<string> = new Set(VIDEO_EXTENSIONS);
 const SUBTITLE_EXT_SET: ReadonlySet<string> = new Set(SUBTITLE_EXTENSIONS);
+const FONT_EXT_SET: ReadonlySet<string> = new Set(FONT_EXTENSIONS);
 
 // ============================================================================
 // Classification & Name Helpers
@@ -102,6 +112,12 @@ export function isSubtitleFile(name: string): boolean {
   return ext.length > 0 && SUBTITLE_EXT_SET.has(ext);
 }
 
+/** True when `name` ends with a recognized companion subtitle font extension. */
+export function isFontFile(name: string): boolean {
+  const ext = getFileExtension(name);
+  return ext.length > 0 && FONT_EXT_SET.has(ext);
+}
+
 /** True when `item` is a non-folder playable video file. */
 export function isVideoItem(item: Pick<DriveItem, "isFolder" | "name">): boolean {
   return !item.isFolder && isVideoFile(item.name);
@@ -112,6 +128,13 @@ export function isSubtitleItem(
   item: Pick<DriveItem, "isFolder" | "name">,
 ): boolean {
   return !item.isFolder && isSubtitleFile(item.name);
+}
+
+/** True when `item` is a non-folder companion subtitle font file. */
+export function isFontItem(
+  item: Pick<DriveItem, "isFolder" | "name">,
+): boolean {
+  return !item.isFolder && isFontFile(item.name);
 }
 
 /**

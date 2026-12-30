@@ -1,13 +1,9 @@
 /**
- * [INPUT]: dynamically resolves native module "odvp-native" (SecretStore, MpvRuntime) at runtime
- * [OUTPUT]: exports NativeSecretStore, NativeMpvRuntime, getNativeSecretStore, probeMpvRuntime, and prewarmStreamUrl
+ * [INPUT]: dynamically resolves native module "odvp-native" (SecretStore, MpvRuntime, KvStore) at runtime
+ * [OUTPUT]: exports NativeSecretStore, NativeMpvRuntime, NativeKvStore, getNativeSecretStore, getNativeKvStore, probeMpvRuntime, and prewarmStreamUrl
  * [POS]: services/ type-safe thin bridge to ext/odvp-native with graceful fallback for headless tests
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
-
-// ============================================================================
-// odvp-native Runtime Contract
-// ============================================================================
 
 export interface NativeSecretStore {
   protect(plaintext: string): string | null;
@@ -19,14 +15,17 @@ export interface NativeMpvRuntime {
   prewarmUrl?(url: string): void;
 }
 
+export interface NativeKvStore {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): boolean;
+  removeItem(key: string): boolean;
+}
+
 interface OdvpNativeModule {
   SecretStore?: NativeSecretStore;
   MpvRuntime?: NativeMpvRuntime;
+  KvStore?: NativeKvStore;
 }
-
-// ============================================================================
-// Lazy Native Module Loader
-// ============================================================================
 
 let cachedModule: OdvpNativeModule | null = null;
 let inflightLoad: Promise<OdvpNativeModule | null> | null = null;
@@ -54,10 +53,6 @@ async function loadOdvpNative(): Promise<OdvpNativeModule | null> {
   return inflightLoad;
 }
 
-/**
- * Returns the native DPAPI/Keystore `SecretStore` when available, or `null`
- * in environments where `odvp-native` is absent (such as headless tests).
- */
 export async function getNativeSecretStore(): Promise<NativeSecretStore | null> {
   const mod = await loadOdvpNative();
   const store = mod?.SecretStore;
@@ -77,7 +72,20 @@ export async function getNativeSecretStore(): Promise<NativeSecretStore | null> 
   return null;
 }
 
-/** Probes native libmpv runtime status via `MpvRuntime.probe()`, or returns `null`. */
+export async function getNativeKvStore(): Promise<NativeKvStore | null> {
+  const mod = await loadOdvpNative();
+  const kv = mod?.KvStore;
+  if (
+    kv &&
+    typeof kv.getItem === "function" &&
+    typeof kv.setItem === "function" &&
+    typeof kv.removeItem === "function"
+  ) {
+    return kv;
+  }
+  return null;
+}
+
 export async function probeMpvRuntime(): Promise<string | null> {
   const mod = await loadOdvpNative();
   const runtime = mod?.MpvRuntime;
@@ -91,11 +99,6 @@ export async function probeMpvRuntime(): Promise<string | null> {
   }
 }
 
-/**
- * Hints the native stream proxy to pre-warm a short-TTL `StreamSession` for `url`
- * (e.g., next episode or hovered video). Safe no-op when `odvp-native` or
- * `MpvRuntime.prewarmUrl` is unavailable.
- */
 export function prewarmStreamUrl(url: string): void {
   if (!url) return;
   if (cachedModule) {

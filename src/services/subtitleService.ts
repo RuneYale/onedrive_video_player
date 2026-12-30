@@ -1,13 +1,14 @@
 /**
- * [INPUT]: depends on DriveItem, getBaseName, isSubtitleItem, isVideoItem from ../models/drive; depends on MpvTrack, SubtitleChoice, AudioChoice, SubtitleChoiceGroups from ../models/subtitle
- * [OUTPUT]: exports matchExternalSubtitles, computeSubtitleMatchCounts, resolveSubtitleLanguageTag, resolveSubtitleLanguage, resolveLanguageCodeName, pickSubtitleForAutoLoad, buildSubtitleChoices, buildAudioChoices, and choice ID helpers
- * [POS]: services/ pure external-subtitle matching, 37-language code resolution, auto-load ranking, and player track choice builder
+ * [INPUT]: depends on DriveItem, getBaseName, isFontItem, isSubtitleItem, isVideoItem from ../models/drive; depends on MpvTrack, SubtitleChoice, AudioChoice, SubtitleChoiceGroups from ../models/subtitle
+ * [OUTPUT]: exports matchExternalSubtitles, collectFontItems, findFontsSubfolder, computeSubtitleMatchCounts, resolveSubtitleLanguageTag, resolveSubtitleLanguage, resolveLanguageCodeName, pickSubtitleForAutoLoad, buildSubtitleChoices, buildAudioChoices, and choice ID helpers
+ * [POS]: services/ pure external-subtitle matching, companion font discovery, 37-language code resolution, auto-load ranking, and player track choice builder
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
 import {
   type DriveItem,
   getBaseName,
+  isFontItem,
   isSubtitleItem,
   isVideoItem,
 } from "../models/drive.ts";
@@ -153,6 +154,31 @@ export function matchExternalSubtitles(
   });
   matched.sort((a, b) => compareNameLower(a.name, b.name));
   return matched;
+}
+
+/**
+ * Returns companion font `DriveItem`s (`.ttf`/`.otf`/`.ttc`/`.woff`/`.woff2`) in `items`,
+ * sorted case-insensitively by filename.
+ */
+export function collectFontItems(items: readonly DriveItem[]): DriveItem[] {
+  const fonts = items.filter((item) => isFontItem(item));
+  fonts.sort((a, b) => compareNameLower(a.name, b.name));
+  return fonts;
+}
+
+/**
+ * Returns a sibling `"Fonts"` or `"Font"` subfolder (case-insensitive) in `items`,
+ * or `null` if none exists.
+ */
+export function findFontsSubfolder(items: readonly DriveItem[]): DriveItem | null {
+  for (const item of items) {
+    if (!item.isFolder) continue;
+    const lower = item.name.trim().toLowerCase();
+    if (lower === "fonts" || lower === "font") {
+      return item;
+    }
+  }
+  return null;
 }
 
 /**

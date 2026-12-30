@@ -51,6 +51,11 @@ export interface MpvStateEvent {
   rate: number;
 }
 
+export interface SubtitleFontAsset {
+  name: string;
+  url: string;
+}
+
 export interface MpvVideoNativeProps {
   src?: string;
   paused?: boolean;
@@ -110,6 +115,10 @@ export function createMpvCommands(getRef: () => NativeComponentRef | null) {
     },
     loadExternalSubtitle(url: string, title?: string): void {
       getRef()?.command("loadExternalSubtitle", { url, title });
+    },
+    setSubtitleFonts(scope: string, fonts: SubtitleFontAsset[]): void {
+      if (fonts.length === 0) return;
+      getRef()?.command("setSubtitleFonts", { scope, fonts });
     },
     setSubtitleStyle(style: SubtitleStyle): void {
       getRef()?.command("setSubtitleStyle", style);

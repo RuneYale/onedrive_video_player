@@ -209,6 +209,11 @@ export const en = {
   "subtitleStudio.enableOutline": "Enable outline",
   "subtitleStudio.outlineWidth": "Outline width",
   "subtitleStudio.outlineColor": "Outline color",
+  "subtitleStudio.sectionPosition": "Position",
+  "subtitleStudio.verticalPosition": "Vertical position",
+  "subtitleStudio.posTop": "Top",
+  "subtitleStudio.posCenter": "Center",
+  "subtitleStudio.posBottom": "Bottom",
   "subtitleStudio.resetDefaults": "Reset to defaults",
   "subtitleStudio.toastReset": "Subtitle style reset to defaults",
 

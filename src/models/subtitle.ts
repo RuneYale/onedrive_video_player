@@ -23,6 +23,8 @@ export interface SubtitleStyle {
   outlineColor: string;
   outlineWidth: number;
   lineHeight: number;
+  /** Vertical position percentage matching libmpv `sub-pos` (`0` = top, `100` = bottom). */
+  verticalPosition: number;
 }
 
 /** Default subtitle style matching the original Flutter implementation 1:1. */
@@ -36,6 +38,7 @@ export const DEFAULT_SUBTITLE_STYLE: Readonly<SubtitleStyle> = {
   outlineColor: "#FF000000",
   outlineWidth: 2.0,
   lineHeight: 1.4,
+  verticalPosition: 100,
 };
 
 /** 11 preset swatch colors in `#AARRGGBB` notation matching SubtitleStyleEditor. */
@@ -128,6 +131,14 @@ export function normalizeSubtitleStyle(raw: unknown): SubtitleStyle {
       DEFAULT_SUBTITLE_STYLE.lineHeight,
       0.8,
       3.0,
+    ),
+    verticalPosition: Math.round(
+      normalizeNumber(
+        map["verticalPosition"],
+        DEFAULT_SUBTITLE_STYLE.verticalPosition,
+        0,
+        100,
+      ),
     ),
   };
 }

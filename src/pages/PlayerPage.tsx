@@ -237,6 +237,7 @@ export function PlayerPage(props: PlayerPageProps) {
     subtitleGroups,
     selectedSubtitleId,
     setSelectedSubtitleId: (id) => selectedSubtitleId.set(id),
+    listFolderOnce: (folderId) => driveStore.listFolderOnce(folderId),
     showHud,
   });
 
@@ -280,6 +281,7 @@ export function PlayerPage(props: PlayerPageProps) {
       if (siblingVideos.length > 0) {
         playlist.set(siblingVideos);
       }
+      void subtitleController.syncCompanionFonts(vid, siblings);
       if (mediaLoaded) {
         void subtitleController.reconcileInitialSubtitle(vid);
         prefetchNextEpisode();
@@ -351,6 +353,7 @@ export function PlayerPage(props: PlayerPageProps) {
         commands.setVolume(volume());
         commands.setMuted(muted());
         commands.setRate(rate());
+        void subtitleController.syncCompanionFonts(vid, folderItems());
         commands.open({ url, startSeconds, paused: false });
       } else {
         pendingOpen = { url, startSeconds };
@@ -628,6 +631,7 @@ export function PlayerPage(props: PlayerPageProps) {
             commands.setVolume(volume());
             commands.setMuted(muted());
             commands.setRate(rate());
+            void subtitleController.syncCompanionFonts(currentVideo(), folderItems());
             if (pendingOpen) {
               const req = pendingOpen;
               pendingOpen = null;

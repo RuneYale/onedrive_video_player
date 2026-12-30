@@ -85,11 +85,6 @@ export function SSpinner(props: SSpinnerProps) {
 
 export function SGlyph(props: SGlyphProps) {
   const box = () => props.size ?? 16;
-  // In smartisan_glyphs.ttf (256 UPM), `play` (U+E025) spans x=[64,240] (cx=152 vs 128),
-  // leaving 4x more space on the left than the right. Shift left by 20/256 so the
-  // triangle sits optically centered inside circular and square play buttons.
-  const playOffsetX = () =>
-    props.name === "play" ? Math.round((box() * 20) / 256 * 2) / 2 : 0;
 
   return (
     <If
@@ -119,9 +114,6 @@ export function SGlyph(props: SGlyphProps) {
                 color: props.color ?? palette().icon,
                 textAlign: "center",
                 userSelect: "none",
-                ...(playOffsetX() > 0
-                  ? { marginLeft: -playOffsetX(), marginRight: playOffsetX() }
-                  : {}),
               },
               props.style,
             ]}

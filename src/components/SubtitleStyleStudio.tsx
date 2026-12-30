@@ -80,6 +80,14 @@ function buildOutlineShadows(style: SubtitleStyle): TextShadowLayer[] | undefine
   }));
 }
 
+function formatVerticalPositionLabel(pos: number): string {
+  const rounded = Math.round(pos);
+  if (rounded <= 0) return `${t("subtitleStudio.posTop")} · 0%`;
+  if (rounded === 50) return `${t("subtitleStudio.posCenter")} · 50%`;
+  if (rounded >= 100) return `${t("subtitleStudio.posBottom")} · 100%`;
+  return `${rounded}%`;
+}
+
 // ============================================================================
 // Live 16:9 Subtitle Preview Stage
 // ============================================================================
@@ -101,9 +109,9 @@ function SubtitlePreviewStage(props: { height?: number }) {
           borderColor: palette().border,
           overflow: "hidden",
           position: "relative",
-          justifyContent: "flex-end",
           alignItems: "center",
           paddingHorizontal: 16,
+          paddingTop: 12,
           paddingBottom: 14,
         }}
       >
@@ -122,6 +130,14 @@ function SubtitlePreviewStage(props: { height?: number }) {
         >
           <SGlyph name="film" size={56} color="rgba(255,255,255,0.06)" />
         </View>
+
+        <View
+          style={{
+            flexGrow: style().verticalPosition,
+            flexShrink: 1,
+            flexBasis: 0,
+          }}
+        />
 
         {/* Live Subtitle Sample */}
         <View
@@ -153,6 +169,14 @@ function SubtitlePreviewStage(props: { height?: number }) {
             {t("subtitleStudio.previewSample")}
           </Text>
         </View>
+
+        <View
+          style={{
+            flexGrow: 100 - style().verticalPosition,
+            flexShrink: 1,
+            flexBasis: 0,
+          }}
+        />
       </View>
 
       <Text
@@ -481,6 +505,21 @@ function ControlsStack() {
           value={style().color}
           allowTransparent={false}
           onSelect={(color) => patch({ color })}
+        />
+      </SCardSection>
+
+      {/* Position Group */}
+      <SCardSection title={t("subtitleStudio.sectionPosition")}>
+        <SliderRow
+          label={t("subtitleStudio.verticalPosition")}
+          valueText={formatVerticalPositionLabel(style().verticalPosition)}
+          value={style().verticalPosition}
+          min={0}
+          max={100}
+          step={1}
+          onChange={(verticalPosition) =>
+            patch({ verticalPosition: Math.round(verticalPosition) })
+          }
         />
       </SCardSection>
 

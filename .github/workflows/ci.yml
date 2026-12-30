@@ -35,6 +35,10 @@ jobs:
         shell: pwsh
         run: nsh check
 
+      - name: TypeScript/TSX static lint (Biome)
+        shell: pwsh
+        run: npx --yes @biomejs/biome lint App.tsx src tests
+
       - name: NSH test suite
         shell: pwsh
         run: nsh test

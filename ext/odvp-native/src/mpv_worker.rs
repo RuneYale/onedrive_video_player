@@ -1,5 +1,5 @@
 /*!
- * [INPUT]: depends on nsh_platform_windows::ComponentContext, serde_json, crate::angle_dcomp, crate::dll_loader, crate::mpv_events, crate::mpv_ffi, crate::stream_proxy, and crate::subtitle_style
+ * [INPUT]: depends on nsh_platform_windows::ComponentContext, serde_json, crate::angle_dcomp, crate::dll_loader, crate::mpv_events, crate::mpv_ffi, crate::stream_proxy, crate::subtitle_assets, and crate::subtitle_style
  * [OUTPUT]: exports SharedState, WorkerMsg, pack_size, and run_worker() driving libmpv events and ANGLE zero-copy rendering on a dedicated thread
  * [POS]: background media/render worker thread owned by MpvVideoComponent inside ext/odvp-native
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -18,7 +18,7 @@ use serde_json::{Value as JsonValue, json};
 use crate::angle_dcomp::{AngleDcompPipeline, RenderError, SendSwapChain};
 use crate::dll_loader::{NativeDllPaths, probe_dlls};
 use crate::mpv_events::{
-    CMD_LOADFILE, CMD_SEEK, CMD_STOP, CMD_SUB_ADD, PlaybackSnapshot, emit_progress,
+    CMD_LOADFILE, CMD_SEEK, CMD_STOP, CMD_SUB_ADD, CMD_SUB_RELOAD, PlaybackSnapshot, emit_progress,
     handle_mpv_event, observe_mpv_properties,
 };
 use crate::mpv_ffi::{
@@ -26,6 +26,7 @@ use crate::mpv_ffi::{
     MpvRenderContext, MpvWakeup,
 };
 use crate::stream_proxy::{StreamProxyHandle, proxy_stream_url};
+use crate::subtitle_assets::{SubtitleFontAsset, stage_external_subtitle, stage_subtitle_fonts};
 use crate::subtitle_style::subtitle_style_to_mpv_props;
 
 const PROGRESS_THROTTLE: Duration = Duration::from_millis(250);
@@ -140,6 +141,19 @@ pub(crate) enum WorkerMsg {
         url: String,
         title: Option<String>,
     },
+    ApplyStagedSubtitle {
+        seq: u64,
+        target: String,
+        title: Option<String>,
+    },
+    LoadSubtitleFonts {
+        scope: String,
+        fonts: Vec<SubtitleFontAsset>,
+    },
+    ApplySubtitleFontsDir {
+        seq: u64,
+        dir: String,
+    },
     SetSubtitleStyle(JsonValue),
     Stop,
     Shutdown,
@@ -160,11 +174,12 @@ unsafe extern "C" fn on_mpv_render_update(cb_ctx: *mut c_void) {
 
 pub(crate) fn run_worker(
     shared: Arc<SharedState>,
+    tx: mpsc::Sender<WorkerMsg>,
     rx: mpsc::Receiver<WorkerMsg>,
     ctx: ComponentContext,
 ) {
     let paths = probe_dlls();
-    if let Err(err) = run_worker_inner(&shared, &rx, &ctx, paths) {
+    if let Err(err) = run_worker_inner(&shared, &tx, &rx, &ctx, paths) {
         log::error!("odvp-native: video worker error: {err}");
         shared.publish_failure();
         ctx.emit("error", json!({ "message": err }));
@@ -173,6 +188,7 @@ pub(crate) fn run_worker(
 
 fn run_worker_inner(
     shared: &Arc<SharedState>,
+    tx: &mpsc::Sender<WorkerMsg>,
     rx: &mpsc::Receiver<WorkerMsg>,
     ctx: &ComponentContext,
     paths: NativeDllPaths,
@@ -217,6 +233,8 @@ fn run_worker_inner(
     let mut progress_dirty = false;
     let mut force_redraw = false;
     let mut active_proxy: Option<StreamProxyHandle> = None;
+    let mut sub_load_seq: u64 = 0;
+    let mut font_load_seq: u64 = 0;
 
     'main: loop {
         if shared.stop.load(Ordering::Acquire) {
@@ -230,7 +248,17 @@ fn run_worker_inner(
                     let _ = mpv.command_async(CMD_STOP, &["stop"]);
                     break 'main;
                 }
-                other => apply_worker_msg(&mpv, other, &mut state, &mut active_proxy, ctx),
+                other => apply_worker_msg(
+                    &mpv,
+                    other,
+                    &mut state,
+                    &mut active_proxy,
+                    &mut sub_load_seq,
+                    &mut font_load_seq,
+                    shared,
+                    tx,
+                    ctx,
+                ),
             }
         }
 
@@ -380,7 +408,16 @@ fn configure_mpv(mpv: &MpvClient) {
         ("hwdec", "auto-copy"),
         ("keep-open", "yes"),
         ("idle", "yes"),
+        // Preserve ASS/SSA script styling, embedded container fonts, and VSFilter semantics.
+        ("sub-ass", "yes"),
         ("sub-ass-override", "no"),
+        ("embeddedfonts", "yes"),
+        ("sub-font-provider", "auto"),
+        ("sub-ass-vsfilter-aspect-compat", "yes"),
+        ("sub-ass-vsfilter-blur-compat", "yes"),
+        ("sub-ass-vsfilter-color-compat", "basic"),
+        ("sub-ass-scale-with-window", "no"),
+        ("sub-codepage", "auto"),
         ("tone-mapping", "auto"),
         ("cache", "yes"),
         ("cache-pause", "yes"),
@@ -438,11 +475,16 @@ fn configure_mpv(mpv: &MpvClient) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn apply_worker_msg(
     mpv: &MpvClient,
     msg: WorkerMsg,
     state: &mut PlaybackSnapshot,
     active_proxy: &mut Option<StreamProxyHandle>,
+    sub_load_seq: &mut u64,
+    font_load_seq: &mut u64,
+    shared: &Arc<SharedState>,
+    tx: &mpsc::Sender<WorkerMsg>,
     ctx: &ComponentContext,
 ) {
     let res = match msg {
@@ -451,6 +493,7 @@ fn apply_worker_msg(
             start_seconds,
             paused,
         } => {
+            *sub_load_seq += 1;
             state.reset_media();
             *active_proxy = None;
             let effective_url = match proxy_stream_url(&url) {
@@ -490,13 +533,82 @@ fn apply_worker_msg(
         WorkerMsg::SetMuted(muted) => mpv.set_property_flag("mute", muted),
         WorkerMsg::SetRate(rate) => mpv.set_property_f64("speed", rate.clamp(0.1, 16.0)),
         WorkerMsg::SetAudioTrack(id) => mpv.set_property_string("aid", &id),
-        WorkerMsg::SetSubtitleTrack(id) => mpv.set_property_string("sid", &id),
-        WorkerMsg::LoadExternalSubtitle { url, title } => match title {
-            Some(ref t) if !t.is_empty() => {
-                mpv.command_async(CMD_SUB_ADD, &["sub-add", &url, "select", t])
+        WorkerMsg::SetSubtitleTrack(id) => {
+            *sub_load_seq += 1;
+            mpv.set_property_string("sid", &id)
+        }
+        WorkerMsg::LoadExternalSubtitle { url, title } => {
+            *sub_load_seq += 1;
+            let seq = *sub_load_seq;
+            let tx_bg = tx.clone();
+            let shared_bg = Arc::clone(shared);
+            let _ = std::thread::Builder::new()
+                .name("odvp-sub-stage".to_owned())
+                .spawn(move || {
+                    let target = match stage_external_subtitle(&url, title.as_deref()) {
+                        Ok(path) => path.to_string_lossy().into_owned(),
+                        Err(err) => {
+                            log::warn!(
+                                "odvp-native: subtitle staging failed ({err}); falling back to remote URL"
+                            );
+                            url
+                        }
+                    };
+                    let _ = tx_bg.send(WorkerMsg::ApplyStagedSubtitle { seq, target, title });
+                    shared_bg.wakeup.wakeup();
+                });
+            Ok(())
+        }
+        WorkerMsg::ApplyStagedSubtitle { seq, target, title } => {
+            if seq != *sub_load_seq {
+                Ok(())
+            } else {
+                match title {
+                    Some(ref t) if !t.is_empty() => {
+                        mpv.command_async(CMD_SUB_ADD, &["sub-add", &target, "select", t])
+                    }
+                    _ => mpv.command_async(CMD_SUB_ADD, &["sub-add", &target, "select"]),
+                }
             }
-            _ => mpv.command_async(CMD_SUB_ADD, &["sub-add", &url, "select"]),
-        },
+        }
+        WorkerMsg::LoadSubtitleFonts { scope, fonts } => {
+            *font_load_seq += 1;
+            let seq = *font_load_seq;
+            let tx_bg = tx.clone();
+            let shared_bg = Arc::clone(shared);
+            let _ = std::thread::Builder::new()
+                .name("odvp-font-stage".to_owned())
+                .spawn(move || {
+                    match stage_subtitle_fonts(&scope, &fonts) {
+                        Ok(dir) => {
+                            let _ = tx_bg.send(WorkerMsg::ApplySubtitleFontsDir {
+                                seq,
+                                dir: dir.to_string_lossy().into_owned(),
+                            });
+                            shared_bg.wakeup.wakeup();
+                        }
+                        Err(err) => {
+                            log::debug!("odvp-native: companion font staging skipped: {err}");
+                        }
+                    }
+                });
+            Ok(())
+        }
+        WorkerMsg::ApplySubtitleFontsDir { seq, dir } => {
+            if seq != *font_load_seq {
+                Ok(())
+            } else {
+                let res = mpv.set_optional_property_string("sub-fonts-dir", &dir).map(|_| ());
+                if res.is_ok()
+                    && let Some(sid) = mpv.get_property_string("sid")
+                    && !sid.is_empty()
+                    && sid != "no"
+                {
+                    let _ = mpv.command_async(CMD_SUB_RELOAD, &["sub-reload"]);
+                }
+                res
+            }
+        }
         WorkerMsg::SetSubtitleStyle(style) => {
             for (prop, val) in subtitle_style_to_mpv_props(&style) {
                 let result = if prop == "sub-border-style" {
@@ -511,6 +623,7 @@ fn apply_worker_msg(
             Ok(())
         }
         WorkerMsg::Stop => {
+            *sub_load_seq += 1;
             *active_proxy = None;
             state.reset_media();
             mpv.command_async(CMD_STOP, &["stop"])

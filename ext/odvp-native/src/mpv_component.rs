@@ -1,5 +1,5 @@
 /*!
- * [INPUT]: depends on nsh_platform_windows (NativeComponent, ComponentContext, Components, Placement, DirectComposition), serde_json, and crate::mpv_worker
+ * [INPUT]: depends on nsh_platform_windows (NativeComponent, ComponentContext, Components, Placement, DirectComposition), serde_json, crate::mpv_worker, and crate::subtitle_assets
  * [OUTPUT]: exports MPV_VIDEO_COMPONENT_NAME ("com.odvp.mpv_video") and register_windows_components()
  * [POS]: DirectComposition NativeComponent UI-thread adapter bridging TSX props/commands and visual placement to mpv_worker inside ext/odvp-native
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -27,6 +27,7 @@ mod win {
 
     use super::MPV_VIDEO_COMPONENT_NAME;
     use crate::mpv_worker::{SharedState, WorkerMsg, pack_size, run_worker};
+    use crate::subtitle_assets::SubtitleFontAsset;
 
     pub(crate) fn register(components: &Components) {
         components.register(
@@ -58,9 +59,10 @@ mod win {
             let shared = Arc::new(SharedState::new());
             let (tx, rx) = mpsc::channel();
             let worker_shared = Arc::clone(&shared);
+            let worker_tx = tx.clone();
             let worker = match thread::Builder::new()
                 .name("odvp-mpv-render".to_owned())
-                .spawn(move || run_worker(worker_shared, rx, ctx))
+                .spawn(move || run_worker(worker_shared, worker_tx, rx, ctx))
             {
                 Ok(handle) => Some(handle),
                 Err(err) => {
@@ -326,6 +328,42 @@ mod win {
                             url: url.to_owned(),
                             title,
                         });
+                    }
+                }
+                "setSubtitleFonts" => {
+                    let scope = args
+                        .get("scope")
+                        .and_then(JsonValue::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or("default")
+                        .to_owned();
+                    let fonts: Vec<SubtitleFontAsset> = args
+                        .get("fonts")
+                        .and_then(JsonValue::as_array)
+                        .map(|arr| {
+                            arr.iter()
+                                .filter_map(|item| {
+                                    let name = item
+                                        .get("name")
+                                        .and_then(JsonValue::as_str)
+                                        .map(str::trim)
+                                        .filter(|s| !s.is_empty())?;
+                                    let url = item
+                                        .get("url")
+                                        .and_then(JsonValue::as_str)
+                                        .map(str::trim)
+                                        .filter(|s| !s.is_empty())?;
+                                    Some(SubtitleFontAsset {
+                                        name: name.to_owned(),
+                                        url: url.to_owned(),
+                                    })
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    if !fonts.is_empty() {
+                        self.send(WorkerMsg::LoadSubtitleFonts { scope, fonts });
                     }
                 }
                 "setSubtitleStyle" => {

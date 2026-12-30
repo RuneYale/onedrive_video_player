@@ -1,78 +1,64 @@
 /**
- * [INPUT]: depends on Storage from "nsh"
- * [OUTPUT]: exports KeyValueStorage interface, nshStorageAdapter (serialized with Windows transient-lock retry), and createMemoryStorage test helper
- * [POS]: services/ single persistence boundary decoupling storage-backed services and stores from NSH Storage; serializes all writes to prevent Windows storage.json rename races (os error 5)
+ * [INPUT]: depends on Storage from "nsh" and getNativeKvStore from ./nativeBridge
+ * [OUTPUT]: exports KeyValueStorage interface, nshStorageAdapter (backed by native KvStore on Windows with Storage fallback), and createMemoryStorage test helper
+ * [POS]: services/ single persistence boundary decoupling storage-backed services and stores from NSH Storage; routes writes to odvp-native KvStore to avoid nsh-engine 0.11.1 Windows rename-while-open os error 5
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
 import { Storage } from "nsh";
+import { getNativeKvStore } from "./nativeBridge";
 
-// ============================================================================
-// Key-Value Storage Boundary
-// ============================================================================
-
-/** Minimal async string key-value interface matching NSH `Storage`. */
 export interface KeyValueStorage {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
   removeItem(key: string): Promise<void>;
 }
 
-const WRITE_RETRY_DELAYS_MS = [40, 120, 250] as const;
-
 let writeChain: Promise<void> = Promise.resolve();
 
-function isTransientLockError(err: unknown): boolean {
-  const msg = String(err ?? "").toLowerCase();
-  return (
-    msg.includes("os error 5") ||
-    msg.includes("os error 32") ||
-    msg.includes("access is denied") ||
-    msg.includes("拒绝访问") ||
-    msg.includes("being used by another process")
-  );
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function runWithRetry(op: () => Promise<void>): Promise<void> {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      await op();
-      return;
-    } catch (err) {
-      if (attempt >= WRITE_RETRY_DELAYS_MS.length || !isTransientLockError(err)) {
-        throw err;
-      }
-      await delay(WRITE_RETRY_DELAYS_MS[attempt]);
-    }
-  }
-}
-
-/**
- * Serializes all Storage mutations globally so concurrent stores (drive cache,
- * playback progress, OAuth tokens, window placement) never race on Windows
- * `storage.json` atomic rename (`MoveFileExW` -> os error 5).
- */
 function enqueueStorageWrite(op: () => Promise<void>): Promise<void> {
-  const next = writeChain.then(
-    () => runWithRetry(op),
-    () => runWithRetry(op),
-  );
+  const next = writeChain.then(op, op);
   writeChain = next.catch(() => {});
   return next;
 }
 
-/** Production adapter backed by NSH persistent `Storage` with serialized writes. */
+/**
+ * Production storage adapter preferring `odvp-native` `KvStore` (which closes
+ * the temp file handle before renaming on Windows) and falling back to NSH
+ * `Storage` when the native module is unavailable.
+ */
 export const nshStorageAdapter: KeyValueStorage = {
-  getItem: (key) => Storage.getItem(key),
-  setItem: (key, value) => enqueueStorageWrite(() => Storage.setItem(key, value)),
-  removeItem: (key) => enqueueStorageWrite(() => Storage.removeItem(key)),
+  async getItem(key: string): Promise<string | null> {
+    const kv = await getNativeKvStore();
+    if (kv) return kv.getItem(key);
+    return Storage.getItem(key);
+  },
+  setItem(key: string, value: string): Promise<void> {
+    return enqueueStorageWrite(async () => {
+      const kv = await getNativeKvStore();
+      if (kv) {
+        if (!kv.setItem(key, value)) {
+          throw new Error(`KvStore.setItem failed for key "${key}"`);
+        }
+        return;
+      }
+      await Storage.setItem(key, value);
+    });
+  },
+  removeItem(key: string): Promise<void> {
+    return enqueueStorageWrite(async () => {
+      const kv = await getNativeKvStore();
+      if (kv) {
+        if (!kv.removeItem(key)) {
+          throw new Error(`KvStore.removeItem failed for key "${key}"`);
+        }
+        return;
+      }
+      await Storage.removeItem(key);
+    });
+  },
 };
 
-/** In-memory `KeyValueStorage` implementation for deterministic unit tests. */
 export function createMemoryStorage(
   initial?: Record<string, string>,
 ): KeyValueStorage & { snapshot(): Record<string, string> } {

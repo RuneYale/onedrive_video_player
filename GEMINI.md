@@ -15,7 +15,9 @@ nsh.json - NSH application manifest, entry (`App.tsx`), and local Rust `odvp-nat
 tsconfig.json - TypeScript 7 strict type-check configuration extending `.nsh/tsconfig.json`
 App.tsx - NSH application entry point registering fonts, stores, root desktop `<Window>`, and page router
 ext/odvp-native/Cargo.toml - Rust native extension crate manifest targeting `nsh-core` and `nsh-platform-windows` 0.11
-.github/workflows/ci.yml - Windows CI running Rust tests, `nsh check`, `nsh test`, and `nsh build`
+.github/workflows/ci.yml - Windows CI running Rust tests, `cargo clippy`, `nsh check`, Biome lint, `nsh test`, and `nsh build`
+biome.json - Biome static linter configuration for `App.tsx`, `src/`, and `tests/`
+docs/e2e-test-plan.md - Document-driven Windows desktop E2E verification specification
 README.md - Project setup, architecture overview, and usage documentation
 </config>
 

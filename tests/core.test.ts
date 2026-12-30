@@ -12,7 +12,9 @@ import { AuthConfig } from "../src/config/auth.ts";
 import { isTokenExpired } from "../src/models/auth.ts";
 import {
   type DriveItem,
+  FONT_EXTENSIONS,
   getBaseName,
+  isFontFile,
   isSubtitleFile,
   isVideoFile,
   sortDriveItems,
@@ -40,7 +42,9 @@ import {
 import {
   buildAudioChoices,
   buildSubtitleChoices,
+  collectFontItems,
   computeSubtitleMatchCounts,
+  findFontsSubfolder,
   matchExternalSubtitles,
   pickSubtitleForAutoLoad,
   resolveSubtitleLanguage,
@@ -119,9 +123,13 @@ describe("Config & Subtitle Defaults", () => {
       outlineColor: "#FF000000",
       outlineWidth: 2.0,
       lineHeight: 1.4,
+      verticalPosition: 100,
     });
     expect(SUBTITLE_COLOR_PRESETS).toHaveLength(11);
     expect(normalizeSubtitleStyle({ fontWeight: 580 }).fontWeight).toBe(600);
+    expect(normalizeSubtitleStyle({ verticalPosition: 85.4 }).verticalPosition).toBe(85);
+    expect(normalizeSubtitleStyle({ verticalPosition: -10 }).verticalPosition).toBe(0);
+    expect(normalizeSubtitleStyle({ verticalPosition: 150 }).verticalPosition).toBe(100);
   });
 });
 
@@ -202,6 +210,25 @@ describe("SubtitleService", () => {
 
     const matched = matchExternalSubtitles(video, siblings);
     expect(matched.map((i) => i.id)).toEqual(["s2", "s1", "s3"]);
+  });
+
+  test("collectFontItems and findFontsSubfolder detect companion ASS fonts", () => {
+    expect(FONT_EXTENSIONS).toEqual([".ttf", ".otf", ".ttc", ".woff", ".woff2"]);
+    expect(isFontFile("SourceHanSans.OTF")).toBe(true);
+    expect(isFontFile("FangZheng.ttf")).toBe(true);
+    expect(isFontFile("Movie.ass")).toBe(false);
+
+    const items: DriveItem[] = [
+      makeFolder("d1", "Extras"),
+      makeFolder("d2", "Fonts"),
+      makeFile("f1", "Zebra.otf"),
+      makeFile("f2", "alpha.ttf"),
+      makeFile("f3", "Movie.ass"),
+      makeFolder("d3", "Fake.ttf"),
+    ];
+
+    expect(findFontsSubfolder(items)?.id).toBe("d2");
+    expect(collectFontItems(items).map((i) => i.id)).toEqual(["f2", "f1"]);
   });
 
   test("computeSubtitleMatchCounts matches matchExternalSubtitles in O(total name length)", () => {

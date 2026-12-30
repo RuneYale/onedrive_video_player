@@ -1,7 +1,7 @@
 /**
- * [INPUT]: depends on localizeSubtitleChoiceLabel, t from ../i18n; depends on DriveItem from ../models/drive; depends on SubtitleChoice, SubtitleChoiceGroups from ../models/subtitle; depends on graphService from ../services/graphService; depends on SUBTITLE_AUTO_ID, externalChoiceId, pickSubtitleForAutoLoad from ../services/subtitleService; depends on playbackStore from ../stores/playbackStore; depends on SGlyphName from ../theme/glyphs; depends on toastStore from ../components/SControls; depends on createMpvCommands from ./MpvVideoView
+ * [INPUT]: depends on localizeSubtitleChoiceLabel, t from ../i18n; depends on DriveItem from ../models/drive; depends on SubtitleChoice, SubtitleChoiceGroups from ../models/subtitle; depends on graphService from ../services/graphService; depends on SUBTITLE_AUTO_ID, collectFontItems, externalChoiceId, findFontsSubfolder, pickSubtitleForAutoLoad from ../services/subtitleService; depends on playbackStore from ../stores/playbackStore; depends on SGlyphName from ../theme/glyphs; depends on toastStore from ../components/SControls; depends on createMpvCommands, SubtitleFontAsset from ./MpvVideoView
  * [OUTPUT]: exports createPlayerSubtitleController factory and PlayerSubtitleController interface
- * [POS]: subtitle selection, preference persistence, and async track/external-sub reconciliation controller in src/player/, used by PlayerPage
+ * [POS]: subtitle selection, companion font synchronization, preference persistence, and async track/external-sub reconciliation controller in src/player/, used by PlayerPage
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
@@ -11,13 +11,18 @@ import type { SubtitleChoice, SubtitleChoiceGroups } from "../models/subtitle";
 import { graphService } from "../services/graphService";
 import {
   SUBTITLE_AUTO_ID,
+  collectFontItems,
   externalChoiceId,
+  findFontsSubfolder,
   pickSubtitleForAutoLoad,
 } from "../services/subtitleService";
 import { playbackStore } from "../stores/playbackStore";
 import type { SGlyphName } from "../theme/glyphs";
 import { toastStore } from "../components/SControls";
-import type { createMpvCommands } from "./MpvVideoView";
+import type { SubtitleFontAsset, createMpvCommands } from "./MpvVideoView";
+
+const MAX_COMPANION_FONT_FILES = 64;
+const MAX_COMPANION_FONT_BYTES = 64 * 1024 * 1024;
 
 export interface PlayerSubtitleControllerDeps {
   commands: ReturnType<typeof createMpvCommands>;
@@ -26,6 +31,7 @@ export interface PlayerSubtitleControllerDeps {
   subtitleGroups: () => SubtitleChoiceGroups;
   selectedSubtitleId: () => string;
   setSelectedSubtitleId: (id: string) => void;
+  listFolderOnce?: (folderId: string) => Promise<DriveItem[]>;
   showHud: (icon: SGlyphName, label: string) => void;
 }
 
@@ -33,6 +39,7 @@ export interface PlayerSubtitleController {
   resetForVideo: (videoId: string) => void;
   applyChoice: (choice: SubtitleChoice, savePreference?: boolean) => Promise<void>;
   reconcileInitialSubtitle: (vid: DriveItem) => Promise<void>;
+  syncCompanionFonts: (vid: DriveItem, folderItems: readonly DriveItem[]) => Promise<void>;
   cycleSubtitle: () => void;
 }
 
@@ -44,6 +51,7 @@ export function createPlayerSubtitleController(
   let lastAppliedChoiceId: string | null = null;
   let savedPrefVideoId: string | null = null;
   let savedPrefPromise: Promise<string | null> | null = null;
+  const syncedFontScopes = new Set<string>();
 
   function resetForVideo(videoId: string): void {
     activeVideoId = videoId;
@@ -161,6 +169,61 @@ export function createPlayerSubtitleController(
     }
   }
 
+  async function syncCompanionFonts(
+    vid: DriveItem,
+    folderItems: readonly DriveItem[],
+  ): Promise<void> {
+    if (folderItems.length === 0) return;
+    const scope = vid.parentId || vid.id;
+    const directFonts = collectFontItems(folderItems);
+    const fontsFolder = findFontsSubfolder(folderItems);
+    if (directFonts.length === 0 && !fontsFolder) {
+      // Only mark scope as checked once full sibling listing has arrived.
+      if (folderItems.length > 1) syncedFontScopes.add(scope);
+      return;
+    }
+    if (syncedFontScopes.has(scope)) return;
+    syncedFontScopes.add(scope);
+
+    const byId = new Map<string, DriveItem>();
+    for (const font of directFonts) {
+      byId.set(font.id, font);
+    }
+    if (fontsFolder && deps.listFolderOnce) {
+      try {
+        const subItems = await deps.listFolderOnce(fontsFolder.id);
+        for (const font of collectFontItems(subItems)) {
+          if (!byId.has(font.id)) byId.set(font.id, font);
+        }
+      } catch {
+        // Non-fatal: continue with any directly discovered fonts.
+      }
+    }
+
+    const candidates = Array.from(byId.values())
+      .filter((f) => f.size === undefined || f.size <= MAX_COMPANION_FONT_BYTES)
+      .slice(0, MAX_COMPANION_FONT_FILES);
+    if (candidates.length === 0) return;
+
+    const settled = await Promise.allSettled(
+      candidates.map(async (font): Promise<SubtitleFontAsset> => ({
+        name: font.name,
+        url: await graphService.getDownloadUrl(font.id),
+      })),
+    );
+    const resolved: SubtitleFontAsset[] = [];
+    for (const item of settled) {
+      if (item.status === "fulfilled" && item.value.url) {
+        resolved.push(item.value);
+      }
+    }
+    if (resolved.length === 0) return;
+    if ((deps.currentVideo().parentId || deps.currentVideo().id) !== scope) {
+      return;
+    }
+    deps.commands.setSubtitleFonts(scope, resolved);
+  }
+
   function cycleSubtitle(): void {
     const flat = deps.subtitleGroups().groups.flatMap((g) => g.choices);
     if (flat.length === 0) return;
@@ -177,6 +240,7 @@ export function createPlayerSubtitleController(
     resetForVideo,
     applyChoice,
     reconcileInitialSubtitle,
+    syncCompanionFonts,
     cycleSubtitle,
   };
 }

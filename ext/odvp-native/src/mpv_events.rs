@@ -1,6 +1,6 @@
 /*!
  * [INPUT]: depends on nsh_platform_windows::ComponentContext, serde_json, and crate::mpv_ffi
- * [OUTPUT]: exports CMD_LOADFILE/CMD_SEEK/CMD_SUB_ADD/CMD_STOP async tags, PlaybackSnapshot, observe_mpv_properties(), handle_mpv_event(), and emit_progress()
+ * [OUTPUT]: exports CMD_LOADFILE/CMD_SEEK/CMD_SUB_ADD/CMD_STOP/CMD_SUB_RELOAD async tags, PlaybackSnapshot, observe_mpv_properties(), handle_mpv_event(), and emit_progress()
  * [POS]: libmpv event translation and JSON event emission layer used by mpv_worker inside ext/odvp-native
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
@@ -34,6 +34,7 @@ pub(crate) const CMD_LOADFILE: u64 = 1;
 pub(crate) const CMD_SEEK: u64 = 2;
 pub(crate) const CMD_SUB_ADD: u64 = 3;
 pub(crate) const CMD_STOP: u64 = 4;
+pub(crate) const CMD_SUB_RELOAD: u64 = 5;
 
 fn async_command_name(userdata: u64) -> &'static str {
     match userdata {
@@ -41,6 +42,7 @@ fn async_command_name(userdata: u64) -> &'static str {
         CMD_SEEK => "seek",
         CMD_SUB_ADD => "sub-add",
         CMD_STOP => "stop",
+        CMD_SUB_RELOAD => "sub-reload",
         _ => "unknown",
     }
 }
@@ -432,12 +434,14 @@ mod tests {
         assert_eq!(async_command_name(CMD_SEEK), "seek");
         assert_eq!(async_command_name(CMD_SUB_ADD), "sub-add");
         assert_eq!(async_command_name(CMD_STOP), "stop");
+        assert_eq!(async_command_name(CMD_SUB_RELOAD), "sub-reload");
         assert_eq!(async_command_name(999), "unknown");
 
         assert!(is_fatal_async_command(CMD_LOADFILE));
         assert!(!is_fatal_async_command(CMD_SEEK));
         assert!(!is_fatal_async_command(CMD_SUB_ADD));
         assert!(!is_fatal_async_command(CMD_STOP));
+        assert!(!is_fatal_async_command(CMD_SUB_RELOAD));
         assert!(!is_fatal_async_command(0));
     }
 }

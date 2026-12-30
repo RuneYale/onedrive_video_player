@@ -622,7 +622,42 @@ mod tests {
         let _ = client.set_option_string("osc", "no");
         client.set_option_string("osd-level", "0").unwrap();
         client.set_option_string("config", "no").unwrap();
+        for (k, v) in [
+            ("sub-ass", "yes"),
+            ("sub-ass-override", "no"),
+            ("embeddedfonts", "yes"),
+            ("sub-font-provider", "auto"),
+            ("sub-ass-vsfilter-aspect-compat", "yes"),
+            ("sub-ass-vsfilter-blur-compat", "yes"),
+            ("sub-ass-vsfilter-color-compat", "basic"),
+            ("sub-ass-scale-with-window", "no"),
+            ("sub-codepage", "auto"),
+        ] {
+            client
+                .set_option_string(k, v)
+                .unwrap_or_else(|e| panic!("ASS option `{k}={v}` should be accepted: {e}"));
+        }
         client.initialize().expect("mpv_initialize should succeed");
+
+        assert_eq!(
+            client.get_property_string("sub-ass-override").as_deref(),
+            Some("no")
+        );
+        assert_eq!(
+            client.get_property_string("embeddedfonts").as_deref(),
+            Some("yes")
+        );
+        client
+            .set_optional_property_string(
+                "sub-fonts-dir",
+                &std::env::temp_dir().to_string_lossy(),
+            )
+            .expect("sub-fonts-dir should be settable at runtime");
+        client
+            .set_property_string("sub-pos", "88")
+            .expect("sub-pos should be settable at runtime");
+        let sub_pos = client.get_property_f64("sub-pos").unwrap();
+        assert!((sub_pos - 88.0).abs() < 0.01);
 
         client.set_property_f64("volume", 75.0).unwrap();
         let vol = client.get_property_f64("volume").unwrap();

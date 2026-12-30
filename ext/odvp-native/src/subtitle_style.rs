@@ -74,6 +74,14 @@ pub(crate) fn subtitle_style_to_mpv_props(style: &JsonValue) -> Vec<(&'static st
         "outline-and-shadow"
     };
 
+    let sub_pos = style
+        .get("verticalPosition")
+        .and_then(JsonValue::as_f64)
+        .filter(|v| v.is_finite())
+        .unwrap_or(100.0)
+        .round()
+        .clamp(0.0, 100.0) as i64;
+
     vec![
         ("sub-font-size", mpv_font_size.to_string()),
         ("sub-bold", if is_bold { "yes" } else { "no" }.to_owned()),
@@ -82,6 +90,7 @@ pub(crate) fn subtitle_style_to_mpv_props(style: &JsonValue) -> Vec<(&'static st
         ("sub-border-style", sub_border_style.to_owned()),
         ("sub-border-size", sub_border_size),
         ("sub-border-color", sub_border_color),
+        ("sub-pos", sub_pos.to_string()),
     ]
 }
 
@@ -165,7 +174,8 @@ mod tests {
             "showBackground": true,
             "outlineEnabled": true,
             "outlineColor": 0xFF112233u32,
-            "outlineWidth": 2.5
+            "outlineWidth": 2.5,
+            "verticalPosition": 85
         });
         let map: HashMap<_, _> = subtitle_style_to_mpv_props(&input).into_iter().collect();
         assert_eq!(map["sub-font-size"], "24");
@@ -174,6 +184,7 @@ mod tests {
         assert_eq!(map["sub-back-color"], "#B3000000");
         assert_eq!(map["sub-border-size"], "2.50");
         assert_eq!(map["sub-border-color"], "#FF112233");
+        assert_eq!(map["sub-pos"], "85");
     }
 
     #[test]
@@ -217,11 +228,13 @@ mod tests {
         let input = json!({
             "fontSize": 9999.0,
             "color": "rgba(10, 20, 30, NaN)",
-            "showBackground": false
+            "showBackground": false,
+            "verticalPosition": 250.0
         });
         let map: HashMap<_, _> = subtitle_style_to_mpv_props(&input).into_iter().collect();
         assert_eq!(map["sub-font-size"], "200");
         assert_eq!(map["sub-color"], "#FFFFFFFF");
         assert_eq!(map["sub-border-style"], "outline-and-shadow");
+        assert_eq!(map["sub-pos"], "100");
     }
 }

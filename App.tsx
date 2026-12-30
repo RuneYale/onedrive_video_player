@@ -110,6 +110,29 @@ function App() {
     authStore.restore(),
   ]);
 
+  function renderActiveScreen() {
+    const phase = authStore.phase();
+    if (phase === "checking") {
+      return <CheckingSplash />;
+    }
+    if (phase !== "signedIn") {
+      return <LoginPage />;
+    }
+    const req = activePlayer();
+    if (!req) {
+      return <DesktopShell onOpenPlayer={(next) => activePlayer.set(next)} />;
+    }
+    return (
+      <PlayerPage
+        initialVideo={req.video}
+        playlist={req.playlist}
+        allFolderItems={req.allFolderItems}
+        startFromBeginning={req.startFromBeginning}
+        onClose={() => activePlayer.set(null)}
+      />
+    );
+  }
+
   return (
     <View
       style={{
@@ -119,37 +142,7 @@ function App() {
         backgroundColor: palette().page,
       }}
     >
-      <If
-        when={authStore.phase() === "checking"}
-        else={
-          <If
-            when={authStore.phase() === "signedIn"}
-            else={<LoginPage />}
-          >
-            <If
-              when={activePlayer()}
-              else={
-                <DesktopShell
-                  onOpenPlayer={(req) => activePlayer.set(req)}
-                />
-              }
-            >
-              {(req) => (
-                <PlayerPage
-                  initialVideo={req().video}
-                  playlist={req().playlist}
-                  allFolderItems={req().allFolderItems}
-                  startFromBeginning={req().startFromBeginning}
-                  onClose={() => activePlayer.set(null)}
-                />
-              )}
-            </If>
-          </If>
-        }
-      >
-        <CheckingSplash />
-      </If>
-
+      {renderActiveScreen()}
       <ToastHost />
     </View>
   );

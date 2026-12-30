@@ -155,6 +155,105 @@ export function BrowserPage(props: BrowserPageProps) {
     void Menu.popup(items, e.pagePosition);
   }
 
+  function renderContent() {
+    if (!folderStore.selectedFolder()) {
+      return (
+        <SStateView
+          kind="empty"
+          icon="folder"
+          title={t("browser.emptySelectRootTitle")}
+          message={t("browser.emptySelectRootMessage")}
+          actionLabel={t("browser.chooseFolder")}
+          onAction={props.onOpenFolderPicker}
+          secondaryLabel={t("browser.useWholeOneDrive")}
+          onSecondary={() =>
+            void folderStore.select({ id: "root", name: "OneDrive" })
+          }
+        />
+      );
+    }
+
+    if (driveStore.loading() && driveStore.items().length === 0) {
+      return <SStateView kind="loading" title={t("browser.loadingLibrary")} />;
+    }
+
+    const err = driveStore.error();
+    if (err) {
+      return (
+        <SStateView
+          kind="error"
+          title={t("browser.errorLoadTitle")}
+          message={localizeAppError(err)}
+          actionLabel={t("common.retry")}
+          onAction={() => void driveStore.refresh()}
+        />
+      );
+    }
+
+    const items = visibleItems();
+    if (items.length === 0) {
+      const activeQuery = query().trim();
+      return (
+        <SStateView
+          kind="empty"
+          icon={activeQuery ? "search" : "film"}
+          title={
+            activeQuery
+              ? t("browser.emptyNoMatchTitle")
+              : t("browser.emptyNoVideosTitle")
+          }
+          message={
+            activeQuery
+              ? t("browser.emptyNoMatchMessage", { query: activeQuery })
+              : t("browser.emptyNoVideosMessage")
+          }
+          actionLabel={activeQuery ? t("common.clearFilter") : t("common.refresh")}
+          onAction={() => {
+            if (activeQuery) {
+              query.set("");
+            } else {
+              void driveStore.refresh();
+            }
+          }}
+        />
+      );
+    }
+
+    if (desktopUiStore.viewMode() !== "grid") {
+      return (
+        <BrowserListTable
+          items={items}
+          subtitleCounts={subtitleCounts()}
+          onOpen={(item) => handleOpenItem(item, false)}
+          onContextMenu={showVideoContextMenu}
+        />
+      );
+    }
+
+    return (
+      <Scroll style={{ flex: 1 }} contentStyle={{ padding: 20 }}>
+        <View
+          style={{
+            display: "grid",
+            gridTemplateColumns: `repeat(${gridColumns()}, minmax(0, 1fr))`,
+            gap: 14,
+          }}
+        >
+          <Each of={items} key={(item) => item.id}>
+            {(item) => (
+              <VideoGridCard
+                item={item()}
+                subtitleCount={subtitleCounts()[item().id] ?? 0}
+                onPress={() => handleOpenItem(item(), false)}
+                onContextMenu={(e) => showVideoContextMenu(item(), e)}
+              />
+            )}
+          </Each>
+        </View>
+      </Scroll>
+    );
+  }
+
   return (
     <View style={{ flex: 1, backgroundColor: palette().page, minWidth: 0 }}>
       {/* Top Toolbar */}
@@ -328,114 +427,7 @@ export function BrowserPage(props: BrowserPageProps) {
       </View>
 
       {/* Main Content */}
-      <If
-        when={folderStore.selectedFolder()}
-        else={
-          <SStateView
-            kind="empty"
-            icon="folder"
-            title={t("browser.emptySelectRootTitle")}
-            message={t("browser.emptySelectRootMessage")}
-            actionLabel={t("browser.chooseFolder")}
-            onAction={props.onOpenFolderPicker}
-            secondaryLabel={t("browser.useWholeOneDrive")}
-            onSecondary={() =>
-              void folderStore.select({ id: "root", name: "OneDrive" })
-            }
-          />
-        }
-      >
-        <If
-          when={driveStore.loading() && driveStore.items().length === 0}
-          else={
-            <If
-              when={driveStore.error()}
-              else={
-                <If
-                  when={visibleItems().length > 0}
-                  else={
-                    <SStateView
-                      kind="empty"
-                      icon={query().trim() ? "search" : "film"}
-                      title={
-                        query().trim()
-                          ? t("browser.emptyNoMatchTitle")
-                          : t("browser.emptyNoVideosTitle")
-                      }
-                      message={
-                        query().trim()
-                          ? t("browser.emptyNoMatchMessage", {
-                              query: query().trim(),
-                            })
-                          : t("browser.emptyNoVideosMessage")
-                      }
-                      actionLabel={
-                        query().trim()
-                          ? t("common.clearFilter")
-                          : t("common.refresh")
-                      }
-                      onAction={() => {
-                        if (query().trim()) {
-                          query.set("");
-                        } else {
-                          void driveStore.refresh();
-                        }
-                      }}
-                    />
-                  }
-                >
-                  <If
-                    when={desktopUiStore.viewMode() === "grid"}
-                    else={
-                      <BrowserListTable
-                        items={visibleItems()}
-                        subtitleCounts={subtitleCounts()}
-                        onOpen={(item) => handleOpenItem(item, false)}
-                        onContextMenu={showVideoContextMenu}
-                      />
-                    }
-                  >
-                    <Scroll style={{ flex: 1 }} contentStyle={{ padding: 20 }}>
-                      <View
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: `repeat(${gridColumns()}, minmax(0, 1fr))`,
-                          gap: 14,
-                        }}
-                      >
-                        <Each of={visibleItems()} key={(item) => item.id}>
-                          {(item) => (
-                            <VideoGridCard
-                              item={item()}
-                              subtitleCount={subtitleCounts()[item().id] ?? 0}
-                              onPress={() => handleOpenItem(item(), false)}
-                              onContextMenu={(e) =>
-                                showVideoContextMenu(item(), e)
-                              }
-                            />
-                          )}
-                        </Each>
-                      </View>
-                    </Scroll>
-                  </If>
-                </If>
-              }
-            >
-              {(err) => (
-                <SStateView
-                  kind="error"
-                  title={t("browser.errorLoadTitle")}
-                  message={localizeAppError(err())}
-                  actionLabel={t("common.retry")}
-                  onAction={() => void driveStore.refresh()}
-                />
-              )}
-            </If>
-          }
-        >
-          <SStateView kind="loading" title={t("browser.loadingLibrary")} />
-        </If>
-      </If>
+      {renderContent()}
     </View>
   );
 }

@@ -205,6 +205,11 @@ export const zhCN: Record<TranslationKey, string> = {
   "subtitleStudio.enableOutline": "开启文字描边",
   "subtitleStudio.outlineWidth": "描边宽度",
   "subtitleStudio.outlineColor": "描边颜色",
+  "subtitleStudio.sectionPosition": "位置",
+  "subtitleStudio.verticalPosition": "垂直位置",
+  "subtitleStudio.posTop": "顶部",
+  "subtitleStudio.posCenter": "居中",
+  "subtitleStudio.posBottom": "底部",
   "subtitleStudio.resetDefaults": "恢复默认样式",
   "subtitleStudio.toastReset": "字幕样式已恢复默认",
 

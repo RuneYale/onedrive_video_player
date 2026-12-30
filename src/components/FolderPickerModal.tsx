@@ -282,158 +282,150 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
 
         {/* Folder List Body */}
         <View style={{ flex: 1, backgroundColor: palette().card }}>
-          <If
-            when={loading()}
-            else={
-              <If
-                when={error()}
-                else={
-                  <If
-                    when={folders().length > 0}
-                    else={
-                      <SStateView
-                        kind="empty"
-                        icon="folder"
-                        title={t("folderPicker.emptyNoSubfoldersTitle")}
-                        message={t("folderPicker.emptyNoSubfoldersMessage", {
-                          name: crumbLabel(currentCrumb()),
-                        })}
-                      />
-                    }
-                  >
-                    <Scroll
-                      style={{ flex: 1 }}
-                      contentStyle={{ paddingVertical: 6 }}
-                    >
-                      <Each of={folders()} key={(item) => item.id}>
-                        {(item) => {
-                          const isSelected = () =>
-                            selectedItem()?.id === item().id;
-                          const isSelectedRoot = () =>
-                            props.currentRootId === item().id;
-                          return (
-                            <View
+          {(() => {
+            if (loading()) {
+              return (
+                <SStateView kind="loading" title={t("folderPicker.loadingFolders")} />
+              );
+            }
+            const err = error();
+            if (err) {
+              return (
+                <SStateView
+                  kind="error"
+                  title={t("folderPicker.errorLoadTitle")}
+                  message={localizeAppError(err)}
+                  actionLabel={t("common.retry")}
+                  onAction={() => void loadFolder(currentCrumb().id)}
+                />
+              );
+            }
+            if (folders().length === 0) {
+              return (
+                <SStateView
+                  kind="empty"
+                  icon="folder"
+                  title={t("folderPicker.emptyNoSubfoldersTitle")}
+                  message={t("folderPicker.emptyNoSubfoldersMessage", {
+                    name: crumbLabel(currentCrumb()),
+                  })}
+                />
+              );
+            }
+            return (
+              <Scroll style={{ flex: 1 }} contentStyle={{ paddingVertical: 6 }}>
+                <Each of={folders()} key={(item) => item.id}>
+                  {(item) => {
+                    const isSelected = () => selectedItem()?.id === item().id;
+                    const isSelectedRoot = () => props.currentRootId === item().id;
+                    return (
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 8,
+                          paddingHorizontal: 16,
+                          paddingVertical: 8,
+                          backgroundColor: isSelected()
+                            ? palette().accentTint
+                            : "transparent",
+                          borderBottomWidth: SHair.thin,
+                          borderBottomColor: palette().divider,
+                        }}
+                        hoverStyle={{
+                          backgroundColor: isSelected()
+                            ? palette().accentTintStrong
+                            : palette().cardHover,
+                        }}
+                      >
+                        <View
+                          role="button"
+                          accessibilityLabel={item().name}
+                          onPress={(e) => {
+                            if (e.clickCount >= 2) {
+                              enterFolder(item());
+                              return;
+                            }
+                            selectedItem.set(isSelected() ? null : item());
+                          }}
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 12,
+                            paddingVertical: 3,
+                            cursor: "pointer",
+                          }}
+                        >
+                          <View
+                            style={{
+                              width: 32,
+                              height: 32,
+                              borderRadius: SRadii.sm,
+                              alignItems: "center",
+                              justifyContent: "center",
+                              backgroundColor: isSelected()
+                                ? palette().accentTintStrong
+                                : palette().accentTint,
+                            }}
+                          >
+                            <SGlyph name="folder" size={16} color={palette().accent} />
+                          </View>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text
                               style={{
-                                flexDirection: "row",
-                                alignItems: "center",
-                                gap: 8,
-                                paddingHorizontal: 16,
-                                paddingVertical: 8,
-                                backgroundColor: isSelected()
-                                  ? palette().accentTint
-                                  : "transparent",
-                                borderBottomWidth: SHair.thin,
-                                borderBottomColor: palette().divider,
-                              }}
-                              hoverStyle={{
-                                backgroundColor: isSelected()
-                                  ? palette().accentTintStrong
-                                  : palette().cardHover,
+                                fontSize: 13.5,
+                                fontWeight: isSelected() ? "600" : "500",
+                                color: isSelected()
+                                  ? palette().accentText
+                                  : palette().title,
+                                numberOfLines: 1,
+                                textOverflow: "ellipsis",
+                                userSelect: "none",
                               }}
                             >
-                              <View
-                                role="button"
-                                accessibilityLabel={item().name}
-                                onPress={(e) => {
-                                  if (e.clickCount >= 2) {
-                                    enterFolder(item());
-                                    return;
-                                  }
-                                  selectedItem.set(isSelected() ? null : item());
-                                }}
+                              {item().name}
+                            </Text>
+                            <If when={isSelectedRoot()}>
+                              <Text
                                 style={{
-                                  flex: 1,
-                                  minWidth: 0,
-                                  flexDirection: "row",
-                                  alignItems: "center",
-                                  gap: 12,
-                                  paddingVertical: 3,
-                                  cursor: "pointer",
+                                  fontSize: 11.5,
+                                  color: palette().accentText,
+                                  userSelect: "none",
                                 }}
                               >
-                                <View
-                                  style={{
-                                    width: 32,
-                                    height: 32,
-                                    borderRadius: SRadii.sm,
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    backgroundColor: isSelected()
-                                      ? palette().accentTintStrong
-                                      : palette().accentTint,
-                                  }}
-                                >
-                                  <SGlyph name="folder" size={16} color={palette().accent} />
-                                </View>
-                                <View style={{ flex: 1, minWidth: 0 }}>
-                                  <Text
-                                    style={{
-                                      fontSize: 13.5,
-                                      fontWeight: isSelected() ? "600" : "500",
-                                      color: isSelected()
-                                        ? palette().accentText
-                                        : palette().title,
-                                      numberOfLines: 1,
-                                      textOverflow: "ellipsis",
-                                      userSelect: "none",
-                                    }}
-                                  >
-                                    {item().name}
-                                  </Text>
-                                  <If when={isSelectedRoot()}>
-                                    <Text
-                                      style={{
-                                        fontSize: 11.5,
-                                        color: palette().accentText,
-                                        userSelect: "none",
-                                      }}
-                                    >
-                                      {t("folderPicker.currentLibraryRoot")}
-                                    </Text>
-                                  </If>
-                                </View>
-                                <If when={isSelected()}>
-                                  <SGlyph name="check" size={14} color={palette().accent} />
-                                </If>
-                              </View>
-                              <View
-                                role="button"
-                                accessibilityLabel={t("folderPicker.openFolder")}
-                                onPress={() => enterFolder(item())}
-                                style={{
-                                  width: 28,
-                                  height: 28,
-                                  borderRadius: SRadii.xs,
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  cursor: "pointer",
-                                }}
-                                hoverStyle={{ backgroundColor: palette().cardPressed }}
-                              >
-                                <SGlyph name="caretRight" size={12} color={palette().chevron} />
-                              </View>
-                            </View>
-                          );
-                        }}
-                      </Each>
-                    </Scroll>
-                  </If>
-                }
-              >
-                {(err) => (
-                  <SStateView
-                    kind="error"
-                    title={t("folderPicker.errorLoadTitle")}
-                    message={localizeAppError(err())}
-                    actionLabel={t("common.retry")}
-                    onAction={() => void loadFolder(currentCrumb().id)}
-                  />
-                )}
-              </If>
-            }
-          >
-            <SStateView kind="loading" title={t("folderPicker.loadingFolders")} />
-          </If>
+                                {t("folderPicker.currentLibraryRoot")}
+                              </Text>
+                            </If>
+                          </View>
+                          <If when={isSelected()}>
+                            <SGlyph name="check" size={14} color={palette().accent} />
+                          </If>
+                        </View>
+                        <View
+                          role="button"
+                          accessibilityLabel={t("folderPicker.openFolder")}
+                          onPress={() => enterFolder(item())}
+                          style={{
+                            width: 28,
+                            height: 28,
+                            borderRadius: SRadii.xs,
+                            alignItems: "center",
+                            justifyContent: "center",
+                            cursor: "pointer",
+                          }}
+                          hoverStyle={{ backgroundColor: palette().cardPressed }}
+                        >
+                          <SGlyph name="caretRight" size={12} color={palette().chevron} />
+                        </View>
+                      </View>
+                    );
+                  }}
+                </Each>
+              </Scroll>
+            );
+          })()}
         </View>
 
         {/* Footer Actions */}
