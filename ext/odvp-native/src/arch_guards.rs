@@ -9,6 +9,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 fn repo_root() -> PathBuf {
+    // Prefer runtime cwd walk (works cleanly with shared CARGO_TARGET_DIR across worktrees)
+    // and fall back to compile-time CARGO_MANIFEST_DIR.
+    if let Ok(cwd) = std::env::current_dir() {
+        for ancestor in cwd.ancestors() {
+            if ancestor.join("nsh.json").is_file() && ancestor.join("App.tsx").is_file() {
+                return ancestor.to_path_buf();
+            }
+        }
+    }
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .and_then(Path::parent)
