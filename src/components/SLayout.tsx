@@ -133,8 +133,8 @@ export function SSearchField(props: SSearchFieldProps) {
         paddingHorizontal: SSpace.sm,
         borderRadius: SRadii.pill,
         backgroundColor: palette().page,
-        borderWidth: SHair.thin,
-        borderColor: palette().border,
+        borderWidth: SHair.base,
+        borderColor: palette().borderStrong,
       }}
     >
       <SGlyph name="search" size={13} color={palette().icon} />

@@ -133,14 +133,12 @@ export function LoginPage() {
             overflow: "hidden",
           }}
         >
-          {/* Left Brand Column */}
+          {/* Left Brand Column (separated by surface tone alone, no redundant divider) */}
           <View
             style={{
               width: 332,
               padding: 32,
               backgroundColor: palette().pageStripe,
-              borderRightWidth: SHair.base,
-              borderRightColor: palette().border,
               justifyContent: "space-between",
               gap: 24,
             }}

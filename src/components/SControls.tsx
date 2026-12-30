@@ -172,7 +172,8 @@ export interface SSecondaryButtonProps extends SButtonProps {
 export function SSecondaryButton(props: SSecondaryButtonProps) {
   const isDisabled = () => Boolean(props.disabled || props.loading);
   const fgColor = () => {
-    if (props.danger) return palette().red;
+    // Destructive actions stay calm at rest; confirmation dialogs own primary red emphasis.
+    if (props.danger) return palette().titleOther;
     if (props.active) return props.dark ? "#FFFFFF" : palette().accentText;
     if (props.dark) return "rgba(255, 255, 255, 0.90)";
     return palette().title;
@@ -211,9 +212,7 @@ export function SSecondaryButton(props: SSecondaryButtonProps) {
               : "rgba(255, 255, 255, 0.18)"
             : props.active
               ? palette().accent
-              : props.danger
-                ? palette().red
-                : palette().borderButton,
+              : palette().borderButton,
           boxShadow: props.dark ? undefined : palette().buttonShadow,
           cursor: isDisabled() ? "not-allowed" : "pointer",
           ...(props.fullWidth ? { width: "100%" } : {}),
@@ -228,6 +227,7 @@ export function SSecondaryButton(props: SSecondaryButtonProps) {
             : props.active
               ? palette().accentTintStrong
               : palette().knobHoverBottom,
+        borderColor: props.danger ? palette().red : undefined,
         backgroundImage:
           props.dark || props.danger || props.active
             ? "none"
@@ -288,7 +288,7 @@ export function SIconButton(props: SIconButtonProps) {
   const box = () => props.size ?? 30;
   const fg = () => {
     if (props.disabled) return props.dark ? "rgba(255,255,255,0.28)" : palette().iconDisabled;
-    if (props.danger) return palette().red;
+    if (props.danger) return palette().icon;
     if (props.active) return props.dark ? "#FFFFFF" : palette().accent;
     return props.dark ? "rgba(255,255,255,0.88)" : palette().titleOther;
   };

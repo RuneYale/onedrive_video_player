@@ -93,7 +93,20 @@ export function SMediaStage(props: SMediaStageProps) {
         else={
           <If
             when={props.thumbnailUrl}
-            else={<SGlyph name="film" size={36} color={MEDIA_OVERLAY.glyph} />}
+            else={
+              <View
+                style={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: 24,
+                  backgroundColor: "rgba(255, 255, 255, 0.08)",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <SGlyph name="film" size={22} color={MEDIA_OVERLAY.glyph} />
+              </View>
+            }
           >
             {(url) => (
               <Image
@@ -104,9 +117,34 @@ export function SMediaStage(props: SMediaStageProps) {
           </If>
         }
       >
-        <SGlyph name="folder" size={42} color={palette().iconDisabled} />
+        <View
+          style={{
+            width: 48,
+            height: 48,
+            borderRadius: 24,
+            backgroundColor: palette().card,
+            borderWidth: SHair.thin,
+            borderColor: palette().border,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <SGlyph name="folder" size={22} color={palette().icon} />
+        </View>
       </If>
       {props.children}
+      {/* Subtle inset edge so bright thumbnails stay crisp against light card borders */}
+      <View
+        style={{
+          position: "absolute",
+          top: 0,
+          right: 0,
+          bottom: 0,
+          left: 0,
+          boxShadow: "inset 0 0 0 1px rgba(0, 0, 0, 0.08)",
+          pointerEvents: "none",
+        }}
+      />
     </View>
   );
 }

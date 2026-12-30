@@ -26,7 +26,7 @@ import { desktopUiStore } from "../stores/desktopUiStore";
 import { driveStore } from "../stores/driveStore";
 import { folderStore } from "../stores/folderStore";
 import { playbackStore } from "../stores/playbackStore";
-import { SHair, SRadii, palette } from "../theme/smartisan";
+import { SHair, SRadii, SSize, SSpace, palette } from "../theme/smartisan";
 import { BrowserListTable, VideoGridCard } from "../components/BrowserViews";
 import {
   SIconButton,
@@ -241,12 +241,12 @@ export function BrowserPage(props: BrowserPageProps) {
     }
 
     return (
-      <Scroll style={{ flex: 1 }} contentStyle={{ padding: 20 }}>
+      <Scroll style={{ flex: 1 }} contentStyle={{ padding: SSpace.md }}>
         <View
           style={{
             display: "grid",
             gridTemplateColumns: `repeat(${gridColumns()}, minmax(0, 1fr))`,
-            gap: 14,
+            gap: SSpace.sm,
           }}
         >
           <Each of={items} key={(item) => item.id}>
@@ -266,16 +266,17 @@ export function BrowserPage(props: BrowserPageProps) {
 
   return (
     <View style={{ flex: 1, backgroundColor: palette().page, minWidth: 0 }}>
-      {/* Top Toolbar */}
+      {/* Unified 48px Top Toolbar */}
       <View
         style={{
           flexDirection: "row",
           alignItems: "center",
-          gap: 8,
-          paddingHorizontal: 14,
-          paddingVertical: 11,
-          backgroundColor: palette().card,
-          borderBottomWidth: SHair.base,
+          gap: SSpace.xs,
+          height: SSize.toolbar,
+          flexShrink: 0,
+          paddingHorizontal: SSpace.md,
+          backgroundColor: palette().appBar,
+          borderBottomWidth: SHair.thin,
           borderBottomColor: palette().border,
         }}
       >

@@ -139,7 +139,18 @@ function SubtitlePreviewStage(props: { showReset?: boolean }) {
             pointerEvents: "none",
           }}
         >
-          <SGlyph name="film" size={44} color="rgba(255,255,255,0.06)" />
+          <View
+            style={{
+              width: 52,
+              height: 52,
+              borderRadius: 26,
+              backgroundColor: "rgba(255, 255, 255, 0.04)",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <SGlyph name="film" size={22} color="rgba(255, 255, 255, 0.14)" />
+          </View>
         </View>
 
         <View

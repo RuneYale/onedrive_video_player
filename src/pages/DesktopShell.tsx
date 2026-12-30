@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on View, Text, signal, effect, cleanup, keymap from nsh; depends on currentWindow from nsh/desktop; depends on t, TranslationKey from ../i18n; depends on DriveItem from ../models/drive; depends on RecentPlayItem from ../models/playback; depends on nshStorageAdapter from ../services/storageAdapter; depends on authStore, desktopUiStore, driveStore, folderStore from ../stores/; depends on SGlyphName from ../theme/glyphs; depends on palette, SRadii, SHair from ../theme/smartisan; depends on DesktopTitleBar, FolderPickerModal, SGlyph, SIconButton, toastStore from ../components/; depends on BrowserPage, RecentPage, SettingsPage
+ * [INPUT]: depends on View, Text, signal, effect, cleanup, keymap from nsh; depends on currentWindow, focusedWindow from nsh/desktop; depends on t, TranslationKey from ../i18n; depends on DriveItem from ../models/drive; depends on RecentPlayItem from ../models/playback; depends on nshStorageAdapter from ../services/storageAdapter; depends on authStore, desktopUiStore, driveStore, folderStore from ../stores/; depends on SGlyphName from ../theme/glyphs; depends on palette, SRadii, SSize, SSpace, SType, SHair from ../theme/smartisan; depends on DesktopTitleBar, FolderPickerModal, SGlyph, SIconButton, toastStore from ../components/; depends on BrowserPage, RecentPage, SettingsPage
  * [OUTPUT]: exports DesktopShell authenticated desktop layout and PlayerLaunchRequest interface
  * [POS]: main signed-in application shell in src/pages/, hosting collapsible sidebar, tab routing, folder picker modal, and window placement persistence
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -17,7 +17,7 @@ import { desktopUiStore } from "../stores/desktopUiStore";
 import { driveStore } from "../stores/driveStore";
 import { folderStore } from "../stores/folderStore";
 import type { SGlyphName } from "../theme/glyphs";
-import { SHair, SRadii, palette } from "../theme/smartisan";
+import { SHair, SRadii, SSize, SSpace, SType, palette } from "../theme/smartisan";
 import { DesktopTitleBar } from "../components/DesktopTitleBar";
 import { FolderPickerModal } from "../components/FolderPickerModal";
 import { SIconButton, toastStore } from "../components/SControls";
@@ -189,7 +189,8 @@ export function DesktopShell(props: DesktopShellProps) {
   }
 
   const collapsed = () => desktopUiStore.sidebarCollapsed();
-  const sidebarWidth = () => (collapsed() ? 68 : 228);
+  const sidebarWidth = () =>
+    collapsed() ? SSize.sidebarCollapsed : SSize.sidebarExpanded;
 
   const userInitial = () => {
     const u = authStore.profile();
@@ -227,26 +228,26 @@ export function DesktopShell(props: DesktopShellProps) {
           style={{
             width: sidebarWidth(),
             backgroundColor: palette().sidebar,
-            borderRightWidth: SHair.base,
+            borderRightWidth: SHair.thin,
             borderRightColor: palette().border,
-            paddingHorizontal: collapsed() ? 10 : 12,
-            paddingVertical: 12,
+            paddingHorizontal: collapsed() ? SSpace.xs : SSpace.sm,
+            paddingVertical: SSpace.sm,
             justifyContent: "space-between",
           }}
         >
           {/* Top Brand + Navigation */}
-          <View style={{ gap: 14 }}>
+          <View style={{ gap: SSpace.md }}>
             {/* Sidebar Header & Collapse Toggle */}
             <View
               style={{
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: collapsed() ? "center" : "space-between",
-                paddingHorizontal: collapsed() ? 0 : 4,
+                paddingHorizontal: collapsed() ? 0 : SSpace.xs,
               }}
             >
               <If when={!collapsed()}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: SSpace.xs }}>
                   <View
                     style={{
                       width: 24,
@@ -262,7 +263,7 @@ export function DesktopShell(props: DesktopShellProps) {
                   </View>
                   <Text
                     style={{
-                      fontSize: 13.5,
+                      fontSize: SType.label,
                       fontWeight: "600",
                       color: palette().title,
                       userSelect: "none",
@@ -284,7 +285,7 @@ export function DesktopShell(props: DesktopShellProps) {
             </View>
 
             {/* Primary Navigation Tabs */}
-            <View style={{ gap: 4 }}>
+            <View style={{ gap: SSpace.xxs }}>
               <Each of={NAV_TABS} key={(tabItem) => tabItem.id}>
                 {(tab) => {
                   const selected = () => activeTab() === tab().id;
@@ -297,16 +298,13 @@ export function DesktopShell(props: DesktopShellProps) {
                       style={{
                         flexDirection: "row",
                         alignItems: "center",
-                        justifyContent: collapsed() ? "center" : "space-between",
-                        height: 36,
-                        paddingHorizontal: collapsed() ? 0 : 10,
+                        justifyContent: collapsed() ? "center" : "flex-start",
+                        height: SSize.navItem,
+                        paddingHorizontal: collapsed() ? 0 : SSpace.sm,
                         borderRadius: SRadii.md,
+                        position: "relative",
                         backgroundColor: selected()
                           ? palette().accentTint
-                          : "transparent",
-                        borderWidth: selected() ? SHair.thin : 0,
-                        borderColor: selected()
-                          ? palette().accentTintStrong
                           : "transparent",
                         cursor: "pointer",
                       }}
@@ -316,11 +314,24 @@ export function DesktopShell(props: DesktopShellProps) {
                           : palette().cardPressed,
                       }}
                     >
+                      <If when={selected() && !collapsed()}>
+                        <View
+                          style={{
+                            position: "absolute",
+                            left: 0,
+                            top: 8,
+                            bottom: 8,
+                            width: 3,
+                            borderRadius: 2,
+                            backgroundColor: palette().accent,
+                          }}
+                        />
+                      </If>
                       <View
                         style={{
                           flexDirection: "row",
                           alignItems: "center",
-                          gap: 10,
+                          gap: SSpace.sm,
                         }}
                       >
                         <View
@@ -334,18 +345,18 @@ export function DesktopShell(props: DesktopShellProps) {
                         >
                           <SGlyph
                             name={tab().icon}
-                            size={16}
+                            size={15}
                             color={selected() ? palette().accent : palette().icon}
                           />
                         </View>
                         <If when={!collapsed()}>
                           <Text
                             style={{
-                              fontSize: 13.5,
+                              fontSize: SType.body,
                               fontWeight: selected() ? "600" : "500",
                               color: selected()
                                 ? palette().accentText
-                                : palette().title,
+                                : palette().titleOther,
                               userSelect: "none",
                             }}
                           >
@@ -353,36 +364,23 @@ export function DesktopShell(props: DesktopShellProps) {
                           </Text>
                         </If>
                       </View>
-
-                      <If when={!collapsed()}>
-                        <Text
-                          style={{
-                            fontSize: 10.5,
-                            color: palette().subtitleOther,
-                            fontVariant: ["tabular-nums"],
-                            userSelect: "none",
-                          }}
-                        >
-                          {tab().shortcut}
-                        </Text>
-                      </If>
                     </View>
                   );
                 }}
               </Each>
             </View>
 
-            {/* Library Root Indicator */}
-            <View style={{ gap: 6, marginTop: 4 }}>
+            {/* Library Root Indicator (calm secondary action, never competes with nav) */}
+            <View style={{ gap: SSpace.xs, paddingTop: SSpace.xs }}>
               <If when={!collapsed()}>
                 <Text
                   style={{
-                    fontSize: 10.5,
+                    fontSize: SType.micro,
                     fontWeight: "600",
-                    letterSpacing: 0.5,
+                    letterSpacing: 0.6,
                     textTransform: "uppercase",
                     color: palette().subtitleOther,
-                    paddingHorizontal: 6,
+                    paddingHorizontal: SSpace.sm,
                     userSelect: "none",
                   }}
                 >
@@ -397,22 +395,20 @@ export function DesktopShell(props: DesktopShellProps) {
                   flexDirection: "row",
                   alignItems: "center",
                   justifyContent: collapsed() ? "center" : "space-between",
-                  gap: 8,
-                  paddingHorizontal: collapsed() ? 0 : 10,
-                  paddingVertical: 8,
+                  gap: SSpace.xs,
+                  height: SSize.navItem,
+                  paddingHorizontal: collapsed() ? 0 : SSpace.sm,
                   borderRadius: SRadii.md,
-                  backgroundColor: palette().card,
-                  borderWidth: SHair.base,
-                  borderColor: palette().border,
+                  backgroundColor: "transparent",
                   cursor: "pointer",
                 }}
-                hoverStyle={{ borderColor: palette().accent }}
+                hoverStyle={{ backgroundColor: palette().cardPressed }}
               >
                 <View
                   style={{
                     flexDirection: "row",
                     alignItems: "center",
-                    gap: 8,
+                    gap: SSpace.sm,
                     flex: collapsed() ? undefined : 1,
                     minWidth: 0,
                   }}
@@ -426,15 +422,15 @@ export function DesktopShell(props: DesktopShellProps) {
                       flexShrink: 0,
                     }}
                   >
-                    <SGlyph name="cloud" size={14} color={palette().accent} />
+                    <SGlyph name="cloud" size={14} color={palette().icon} />
                   </View>
                   <If when={!collapsed()}>
                     <Text
                       style={{
                         flex: 1,
-                        fontSize: 12.5,
+                        fontSize: SType.caption,
                         fontWeight: "500",
-                        color: palette().title,
+                        color: palette().titleOther,
                         numberOfLines: 1,
                         textOverflow: "ellipsis",
                         userSelect: "none",
@@ -466,12 +462,10 @@ export function DesktopShell(props: DesktopShellProps) {
               flexDirection: "row",
               alignItems: "center",
               justifyContent: collapsed() ? "center" : "flex-start",
-              gap: 10,
-              paddingHorizontal: collapsed() ? 0 : 8,
-              paddingVertical: 8,
+              gap: SSpace.sm,
+              paddingHorizontal: collapsed() ? 0 : SSpace.xs,
+              paddingVertical: SSpace.xs,
               borderRadius: SRadii.md,
-              borderTopWidth: SHair.thin,
-              borderTopColor: palette().divider,
               cursor: "pointer",
             }}
             hoverStyle={{ backgroundColor: palette().cardPressed }}
@@ -490,7 +484,7 @@ export function DesktopShell(props: DesktopShellProps) {
             >
               <Text
                 style={{
-                  fontSize: 12.5,
+                  fontSize: SType.caption,
                   fontWeight: "700",
                   color: palette().accentText,
                   userSelect: "none",
@@ -500,10 +494,10 @@ export function DesktopShell(props: DesktopShellProps) {
               </Text>
             </View>
             <If when={!collapsed()}>
-              <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                 <Text
                   style={{
-                    fontSize: 12.5,
+                    fontSize: SType.caption,
                     fontWeight: "600",
                     color: palette().title,
                     numberOfLines: 1,
@@ -515,7 +509,7 @@ export function DesktopShell(props: DesktopShellProps) {
                 </Text>
                 <Text
                   style={{
-                    fontSize: 11,
+                    fontSize: SType.micro,
                     color: palette().subtitle,
                     numberOfLines: 1,
                     textOverflow: "ellipsis",
