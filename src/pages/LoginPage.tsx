@@ -1,11 +1,11 @@
 /**
- * [INPUT]: depends on View, Text, Clipboard, openUrl, signal from nsh; depends on AppInfo from ../config/app; depends on LocaleCode, localizeAppError, t from ../i18n; depends on authStore, localeStore from ../stores/; depends on SGlyphName from ../theme/glyphs; depends on palette, SRadii, SHair from ../theme/smartisan; depends on DesktopTitleBar, SGlyph, SPrimaryButton, SSecondaryButton, SSegmentedControl, toastStore from ../components/
+ * [INPUT]: depends on View, Text, Clipboard, signal from nsh; depends on AppInfo from ../config/app; depends on LocaleCode, localizeAppError, t from ../i18n; depends on authStore, localeStore from ../stores/; depends on SGlyphName from ../theme/glyphs; depends on palette, SRadii, SHair from ../theme/smartisan; depends on DesktopTitleBar, SGlyph, SPrimaryButton, SSecondaryButton, SSegmentedControl, toastStore from ../components/
  * [OUTPUT]: exports LoginPage two-column Smartisan desktop Microsoft Device Code sign-in screen
  * [POS]: unauthenticated entry page in src/pages/, rendered by App.tsx when authStore.phase() is signedOut or signingIn
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
-import { Clipboard, Text, View, openUrl, signal } from "nsh";
+import { Clipboard, Text, View, signal } from "nsh";
 import { AppInfo } from "../config/app";
 import { type LocaleCode, localizeAppError, t } from "../i18n";
 import { authStore } from "../stores/authStore";
@@ -90,22 +90,13 @@ export function LoginPage() {
     }
   }
 
-  async function openVerificationPage(uri: string) {
+  async function copyUrl(uri: string) {
     try {
-      await openUrl(uri);
+      await Clipboard.writeText(uri);
+      toastStore.show(t("login.toastUrlCopied"));
     } catch {
-      toastStore.show(t("login.toastBrowserFailed"));
+      toastStore.show(t("login.toastCopyFailed"));
     }
-  }
-
-  async function copyAndOpen(code: string, uri: string) {
-    try {
-      await Clipboard.writeText(code);
-      toastStore.show(t("login.toastCodeCopied"));
-    } catch {
-      // Proceed to open browser even if clipboard write fails
-    }
-    await openVerificationPage(uri);
   }
 
   return (
@@ -402,37 +393,30 @@ export function LoginPage() {
                     >
                       {dc().userCode}
                     </Text>
-                    <View
-                      onPress={() => void openVerificationPage(dc().verificationUri)}
-                      style={{ cursor: "pointer" }}
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        color: palette().subtitle,
+                        userSelect: "text",
+                      }}
                     >
-                      <Text
-                        style={{
-                          fontSize: 12,
-                          color: palette().accentText,
-                          textDecorationLine: "underline",
-                        }}
-                      >
-                        {dc().verificationUri}
-                      </Text>
-                    </View>
+                      {dc().verificationUri}
+                    </Text>
                   </View>
 
-                  {/* Copy + Open Browser Buttons */}
+                  {/* Copy Code + Copy Verification URL Buttons */}
                   <View style={{ flexDirection: "row", gap: 10 }}>
-                    <SSecondaryButton
+                    <SPrimaryButton
                       label={t("login.copyCode")}
                       icon="copy"
-                      style={{ flex: 0.9 }}
+                      style={{ flex: 1 }}
                       onPress={() => void copyCode(dc().userCode)}
                     />
-                    <SPrimaryButton
-                      label={t("login.copyAndOpen")}
-                      icon="openExternal"
-                      style={{ flex: 1.5 }}
-                      onPress={() =>
-                        void copyAndOpen(dc().userCode, dc().verificationUri)
-                      }
+                    <SSecondaryButton
+                      label={t("login.copyUrl")}
+                      icon="link"
+                      style={{ flex: 1 }}
+                      onPress={() => void copyUrl(dc().verificationUri)}
                     />
                   </View>
 

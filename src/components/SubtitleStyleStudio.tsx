@@ -1,7 +1,7 @@
 /**
- * [INPUT]: depends on View, Text, Scroll from nsh; depends on Dialog, Slider, Switch from nsh/base; depends on t from ../i18n; depends on SubtitleStyle, SUBTITLE_COLOR_PRESETS from ../models/subtitle; depends on subtitleStyleStore from ../stores/subtitleStyleStore; depends on palette, PLAYER_SURFACE, SRadii, SHair from ../theme/smartisan; depends on SGlyph and SControls
+ * [INPUT]: depends on View, Text, Scroll from nsh; depends on Dialog, Slider, Switch from nsh/base; depends on t from ../i18n; depends on SubtitleStyle, SUBTITLE_COLOR_PRESETS from ../models/subtitle; depends on subtitleStyleStore from ../stores/subtitleStyleStore; depends on palette, PLAYER_SURFACE, SRadii, SSpace, SType, SHair from ../theme/smartisan; depends on SGlyph and SControls
  * [OUTPUT]: exports SubtitleStyleStudio embeddable live editor and SubtitleStyleDialog player modal
- * [POS]: real-time subtitle appearance studio in src/components/, embedded in SettingsPage and popped as modal in PlayerPage
+ * [POS]: real-time subtitle appearance studio in src/components/, rendered in SettingsPage (Subtitles tab) and popped as modal in PlayerPage
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
@@ -12,11 +12,17 @@ import { t } from "../i18n";
 import { SUBTITLE_COLOR_PRESETS } from "../models/subtitle";
 import type { SubtitleStyle } from "../models/subtitle";
 import { subtitleStyleStore } from "../stores/subtitleStyleStore";
-import { PLAYER_SURFACE, SHair, SRadii, palette } from "../theme/smartisan";
+import {
+  PLAYER_SURFACE,
+  SHair,
+  SRadii,
+  SSpace,
+  SType,
+  palette,
+} from "../theme/smartisan";
 import {
   SCardSection,
   SIconButton,
-  SPrimaryButton,
   SSecondaryButton,
   SSegmentedControl,
   toastStore,
@@ -35,7 +41,6 @@ function normalizeColorKey(color: string): string {
   return color.trim().toUpperCase();
 }
 
-/** Converts `#AARRGGBB` (stored model format) or `#RRGGBB` to CSS `rgba(r, g, b, a)`. */
 function argbHexToCss(hex: string): string {
   const clean = hex.trim().replace(/^#/, "");
   if (clean.length === 8) {
@@ -47,15 +52,24 @@ function argbHexToCss(hex: string): string {
       return `rgba(${r}, ${g}, ${b}, ${Number(a.toFixed(3))})`;
     }
   }
-  if (clean.length === 6) {
-    return `#${clean}`;
-  }
+  if (clean.length === 6) return `#${clean}`;
   return hex;
 }
 
 function isFullyTransparentArgb(hex: string): boolean {
   const clean = hex.trim().replace(/^#/, "");
   return clean.length === 8 && clean.slice(0, 2) === "00";
+}
+
+function isLightArgb(hex: string): boolean {
+  const clean = hex.trim().replace(/^#/, "");
+  const rgb = clean.length === 8 ? clean.slice(2) : clean;
+  if (rgb.length !== 6) return false;
+  const r = Number.parseInt(rgb.slice(0, 2), 16);
+  const g = Number.parseInt(rgb.slice(2, 4), 16);
+  const b = Number.parseInt(rgb.slice(4, 6), 16);
+  if (![r, g, b].every(Number.isFinite)) return false;
+  return r * 0.299 + g * 0.587 + b * 0.114 > 165;
 }
 
 function buildOutlineShadows(style: SubtitleStyle): TextShadowLayer[] | undefined {
@@ -88,34 +102,31 @@ function formatVerticalPositionLabel(pos: number): string {
   return `${rounded}%`;
 }
 
-// ============================================================================
-// Live 16:9 Subtitle Preview Stage
-// ============================================================================
-
-function SubtitlePreviewStage(props: { height?: number }) {
+function SubtitlePreviewStage(props: { showReset?: boolean }) {
   const style = () => subtitleStyleStore.style();
+  // Scale preview font slightly so large 48-64px settings stay proportional inside the 16:9 card.
+  const previewFontSize = () => Math.min(Math.round(style().fontSize * 0.72), 34);
 
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: SSpace.sm }}>
       <View
         style={{
           width: "100%",
-          ...(props.height ? { height: props.height } : { aspectRatio: "16 / 9" }),
+          aspectRatio: "16 / 9",
           borderRadius: SRadii.lg,
           backgroundColor: PLAYER_SURFACE,
           backgroundImage:
             "radial-gradient(circle at 50% 38%, rgba(91,135,235,0.14) 0%, rgba(11,11,15,0) 68%)",
-          borderWidth: SHair.base,
+          borderWidth: SHair.thin,
           borderColor: palette().border,
+          boxShadow: palette().cardShadow,
           overflow: "hidden",
           position: "relative",
           alignItems: "center",
-          paddingHorizontal: 16,
-          paddingTop: 12,
-          paddingBottom: 14,
+          paddingHorizontal: SSpace.md,
+          paddingVertical: SSpace.sm,
         }}
       >
-        {/* Subtle film watermark centered in stage */}
         <View
           style={{
             position: "absolute",
@@ -128,7 +139,7 @@ function SubtitlePreviewStage(props: { height?: number }) {
             pointerEvents: "none",
           }}
         >
-          <SGlyph name="film" size={56} color="rgba(255,255,255,0.06)" />
+          <SGlyph name="film" size={44} color="rgba(255,255,255,0.06)" />
         </View>
 
         <View
@@ -139,7 +150,6 @@ function SubtitlePreviewStage(props: { height?: number }) {
           }}
         />
 
-        {/* Live Subtitle Sample */}
         <View
           style={{
             paddingHorizontal: style().showBackground ? 10 : 0,
@@ -153,11 +163,9 @@ function SubtitlePreviewStage(props: { height?: number }) {
         >
           <Text
             style={{
-              fontSize: Math.min(style().fontSize, 38),
+              fontSize: previewFontSize(),
               fontWeight: style().fontWeight,
-              lineHeight: Math.round(
-                Math.min(style().fontSize, 38) * style().lineHeight,
-              ),
+              lineHeight: Math.round(previewFontSize() * style().lineHeight),
               color: argbHexToCss(style().color),
               textAlign: "center",
               textShadow: buildOutlineShadows(style()),
@@ -179,23 +187,40 @@ function SubtitlePreviewStage(props: { height?: number }) {
         />
       </View>
 
-      <Text
+      <View
         style={{
-          fontSize: 12,
-          lineHeight: 18,
-          color: palette().subtitle,
-          userSelect: "none",
+          flexDirection: "row",
+          alignItems: "flex-start",
+          justifyContent: "space-between",
+          gap: SSpace.sm,
         }}
       >
-        {t("subtitleStudio.previewHint")}
-      </Text>
+        <Text
+          style={{
+            flex: 1,
+            fontSize: SType.caption,
+            lineHeight: 18,
+            color: palette().subtitle,
+            userSelect: "none",
+          }}
+        >
+          {t("subtitleStudio.previewHint")}
+        </Text>
+        <If when={props.showReset}>
+          <SSecondaryButton
+            label={t("subtitleStudio.resetDefaults")}
+            icon="undo"
+            compact
+            onPress={() => {
+              void subtitleStyleStore.reset();
+              toastStore.show(t("subtitleStudio.toastReset"));
+            }}
+          />
+        </If>
+      </View>
     </View>
   );
 }
-
-// ============================================================================
-// Smartisan Tactile Controls (Slider / Switch / Swatches)
-// ============================================================================
 
 function SliderRow(props: {
   label: string;
@@ -210,9 +235,9 @@ function SliderRow(props: {
   return (
     <View
       style={{
-        paddingHorizontal: 16,
-        paddingVertical: 11,
-        gap: 4,
+        paddingHorizontal: SSpace.md,
+        paddingVertical: SSpace.sm,
+        gap: SSpace.xxs,
         borderBottomWidth: props.divider ? SHair.thin : 0,
         borderBottomColor: palette().divider,
       }}
@@ -226,7 +251,7 @@ function SliderRow(props: {
       >
         <Text
           style={{
-            fontSize: 13.5,
+            fontSize: SType.body,
             fontWeight: "500",
             color: palette().title,
             userSelect: "none",
@@ -236,7 +261,7 @@ function SliderRow(props: {
         </Text>
         <Text
           style={{
-            fontSize: 12.5,
+            fontSize: SType.caption,
             fontWeight: "500",
             color: palette().subtitle,
             fontVariant: ["tabular-nums"],
@@ -258,7 +283,7 @@ function SliderRow(props: {
           props.onChange(val);
         }}
         trackStyle={{
-          height: 24,
+          height: 22,
           justifyContent: "center",
           cursor: "pointer",
         }}
@@ -281,7 +306,7 @@ function SliderRow(props: {
           backgroundColor: "#FFFFFF",
           borderWidth: 1.5,
           borderColor: palette().accent,
-          boxShadow: "0 1px 4px rgba(0, 0, 0, 0.24)",
+          boxShadow: "0 1px 4px rgba(0, 0, 0, 0.22)",
         }}
       />
     </View>
@@ -300,15 +325,15 @@ function SwitchRow(props: {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        paddingHorizontal: 16,
-        paddingVertical: 11,
+        paddingHorizontal: SSpace.md,
+        paddingVertical: SSpace.sm,
         borderBottomWidth: props.divider ? SHair.thin : 0,
         borderBottomColor: palette().divider,
       }}
     >
       <Text
         style={{
-          fontSize: 13.5,
+          fontSize: SType.body,
           fontWeight: "500",
           color: palette().title,
           userSelect: "none",
@@ -327,7 +352,7 @@ function SwitchRow(props: {
           padding: 2,
           justifyContent: "center",
           backgroundColor: props.checked ? palette().accent : palette().groove,
-          borderWidth: SHair.base,
+          borderWidth: SHair.thin,
           borderColor: props.checked
             ? palette().accentBorder
             : palette().borderStrong,
@@ -338,7 +363,7 @@ function SwitchRow(props: {
           height: 16,
           borderRadius: 8,
           backgroundColor: "#FFFFFF",
-          boxShadow: "0 1px 3px rgba(0, 0, 0, 0.25)",
+          boxShadow: "0 1px 3px rgba(0, 0, 0, 0.24)",
           translate: props.checked ? 18 : 0,
           transitionProperty: "translate",
           transitionDuration: "140ms",
@@ -363,16 +388,16 @@ function ColorSwatchRow(props: {
   return (
     <View
       style={{
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        gap: 10,
+        paddingHorizontal: SSpace.md,
+        paddingVertical: SSpace.sm,
+        gap: SSpace.xs,
         borderBottomWidth: props.divider ? SHair.thin : 0,
         borderBottomColor: palette().divider,
       }}
     >
       <Text
         style={{
-          fontSize: 13.5,
+          fontSize: SType.body,
           fontWeight: "500",
           color: palette().title,
           userSelect: "none",
@@ -384,7 +409,7 @@ function ColorSwatchRow(props: {
         style={{
           flexDirection: "row",
           flexWrap: "wrap",
-          gap: 10,
+          gap: 8,
         }}
       >
         <Each of={presets()} key={(hex) => hex}>
@@ -392,11 +417,14 @@ function ColorSwatchRow(props: {
             const selected = () =>
               normalizeColorKey(hex()) === normalizeColorKey(props.value);
             const isTransparent = () => isFullyTransparentArgb(hex());
+            const checkColor = () =>
+              isTransparent() || isLightArgb(hex()) ? palette().title : "#FFFFFF";
 
             return (
               <View
                 role="button"
-                accessibilityLabel={hex()}
+                accessibilityLabel={`${props.label} ${hex()}`}
+                accessibilityState={{ selected: selected() }}
                 onPress={() => props.onSelect(hex())}
                 style={{
                   width: 26,
@@ -405,17 +433,28 @@ function ColorSwatchRow(props: {
                   backgroundColor: isTransparent()
                     ? palette().page
                     : argbHexToCss(hex()),
-                  borderWidth: selected() ? 2.2 : SHair.base,
-                  borderColor: selected() ? palette().accent : palette().borderStrong,
+                  borderWidth: selected() ? 2 : SHair.thin,
+                  borderColor: selected()
+                    ? palette().accent
+                    : palette().borderStrong,
                   alignItems: "center",
                   justifyContent: "center",
                   cursor: "pointer",
                 }}
                 hoverStyle={{
-                  borderColor: selected() ? palette().accent : palette().titleOther,
+                  borderColor: selected()
+                    ? palette().accent
+                    : palette().titleOther,
                 }}
               >
-                <If when={isTransparent()}>
+                <If
+                  when={isTransparent()}
+                  else={
+                    <If when={selected()}>
+                      <SGlyph name="check" size={11} color={checkColor()} />
+                    </If>
+                  }
+                >
                   <View
                     style={{
                       width: 16,
@@ -434,11 +473,7 @@ function ColorSwatchRow(props: {
   );
 }
 
-// ============================================================================
-// Controls Stack
-// ============================================================================
-
-function ControlsStack() {
+function ControlsStack(props: { showBottomReset?: boolean }) {
   const style = () => subtitleStyleStore.style();
 
   function patch(next: Partial<SubtitleStyle>) {
@@ -446,9 +481,9 @@ function ControlsStack() {
   }
 
   return (
-    <View style={{ gap: 16 }}>
-      {/* Text Group */}
-      <SCardSection title={t("subtitleStudio.sectionText")}>
+    <View style={{ gap: SSpace.md }}>
+      {/* Consolidated Typography & Position Card */}
+      <SCardSection title={t("subtitleStudio.sectionTypography")}>
         <SliderRow
           label={t("subtitleStudio.size")}
           valueText={`${Math.round(style().fontSize)} px`}
@@ -476,16 +511,16 @@ function ControlsStack() {
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
-            paddingHorizontal: 16,
-            paddingVertical: 11,
-            gap: 12,
+            paddingHorizontal: SSpace.md,
+            paddingVertical: SSpace.sm,
+            gap: SSpace.sm,
             borderBottomWidth: SHair.thin,
             borderBottomColor: palette().divider,
           }}
         >
           <Text
             style={{
-              fontSize: 13.5,
+              fontSize: SType.body,
               fontWeight: "500",
               color: palette().title,
               userSelect: "none",
@@ -504,12 +539,9 @@ function ControlsStack() {
           label={t("subtitleStudio.textColor")}
           value={style().color}
           allowTransparent={false}
+          divider
           onSelect={(color) => patch({ color })}
         />
-      </SCardSection>
-
-      {/* Position Group */}
-      <SCardSection title={t("subtitleStudio.sectionPosition")}>
         <SliderRow
           label={t("subtitleStudio.verticalPosition")}
           valueText={formatVerticalPositionLabel(style().verticalPosition)}
@@ -523,25 +555,22 @@ function ControlsStack() {
         />
       </SCardSection>
 
-      {/* Background Group */}
-      <SCardSection title={t("subtitleStudio.sectionBackground")}>
+      {/* Consolidated Background & Outline Card */}
+      <SCardSection title={t("subtitleStudio.sectionBackdrop")}>
         <SwitchRow
           label={t("subtitleStudio.showBackground")}
           checked={style().showBackground}
-          divider={style().showBackground}
+          divider
           onChange={(showBackground) => patch({ showBackground })}
         />
         <If when={style().showBackground}>
           <ColorSwatchRow
             label={t("subtitleStudio.backgroundColor")}
             value={style().backgroundColor}
+            divider
             onSelect={(backgroundColor) => patch({ backgroundColor })}
           />
         </If>
-      </SCardSection>
-
-      {/* Outline Group */}
-      <SCardSection title={t("subtitleStudio.sectionOutline")}>
         <SwitchRow
           label={t("subtitleStudio.enableOutline")}
           checked={style().outlineEnabled}
@@ -569,30 +598,25 @@ function ControlsStack() {
         </If>
       </SCardSection>
 
-      {/* Reset Action */}
-      <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
-        <SSecondaryButton
-          label={t("subtitleStudio.resetDefaults")}
-          icon="undo"
-          compact
-          onPress={() => {
-            void subtitleStyleStore.reset();
-            toastStore.show(t("subtitleStudio.toastReset"));
-          }}
-        />
-      </View>
+      <If when={props.showBottomReset}>
+        <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
+          <SSecondaryButton
+            label={t("subtitleStudio.resetDefaults")}
+            icon="undo"
+            compact
+            onPress={() => {
+              void subtitleStyleStore.reset();
+              toastStore.show(t("subtitleStudio.toastReset"));
+            }}
+          />
+        </View>
+      </If>
     </View>
   );
 }
 
-// ============================================================================
-// Embeddable Studio & Modal Dialog
-// ============================================================================
-
 export interface SubtitleStyleStudioProps {
-  /** Side-by-side layout for wide modal dialogs (left 16:9 preview, right controls). */
   sideBySide?: boolean;
-  /** Embedded inside Settings right column. */
   embedded?: boolean;
 }
 
@@ -601,9 +625,9 @@ export function SubtitleStyleStudio(props: SubtitleStyleStudioProps) {
     <If
       when={props.sideBySide}
       else={
-        <View style={{ gap: 16 }}>
-          <SubtitlePreviewStage height={props.embedded ? 164 : 138} />
-          <ControlsStack />
+        <View style={{ gap: SSpace.md }}>
+          <SubtitlePreviewStage />
+          <ControlsStack showBottomReset />
         </View>
       }
     >
@@ -612,16 +636,16 @@ export function SubtitleStyleStudio(props: SubtitleStyleStudioProps) {
           flex: 1,
           flexDirection: "row",
           alignItems: "flex-start",
-          gap: 20,
+          gap: SSpace.lg,
           minHeight: 0,
         }}
       >
-        <View style={{ width: 320 }}>
-          <SubtitlePreviewStage />
+        <View style={{ width: 340, flexShrink: 0 }}>
+          <SubtitlePreviewStage showReset />
         </View>
         <Scroll
-          style={{ flex: 1, height: "100%" }}
-          contentStyle={{ paddingBottom: 12, paddingRight: 4 }}
+          style={{ flex: 1, height: "100%", minWidth: 0 }}
+          contentStyle={{ paddingBottom: SSpace.md, paddingRight: SSpace.xxs }}
         >
           <ControlsStack />
         </Scroll>
@@ -654,14 +678,14 @@ export function SubtitleStyleDialog(props: SubtitleStyleDialogProps) {
         flex: 1,
         alignItems: "center",
         justifyContent: "center",
-        padding: 24,
+        padding: SSpace.lg,
       }}
     >
       <View
         style={{
           width: 840,
           maxWidth: "96%",
-          height: 580,
+          height: 560,
           maxHeight: "88%",
           backgroundColor: palette().page,
           borderRadius: SRadii.xl,
@@ -671,26 +695,25 @@ export function SubtitleStyleDialog(props: SubtitleStyleDialogProps) {
           overflow: "hidden",
         }}
       >
-        {/* Modal Header */}
         <View
           style={{
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
-            paddingHorizontal: 20,
-            paddingVertical: 14,
-            backgroundColor: palette().card,
-            borderBottomWidth: SHair.base,
+            height: 48,
+            paddingHorizontal: SSpace.md,
+            backgroundColor: palette().dialogHeader,
+            borderBottomWidth: SHair.thin,
             borderBottomColor: palette().border,
           }}
         >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <SGlyph name="sliders" size={16} color={palette().accent} />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: SSpace.xs }}>
+            <SGlyph name="sliders" size={15} color={palette().accent} />
             <Text
               style={{
-                fontSize: 15,
+                fontSize: SType.title,
                 fontWeight: "600",
-                color: palette().title,
+                color: palette().titleOther,
                 userSelect: "none",
               }}
             >
@@ -704,28 +727,8 @@ export function SubtitleStyleDialog(props: SubtitleStyleDialogProps) {
           />
         </View>
 
-        {/* Studio Body */}
-        <View style={{ flex: 1, padding: 18, minHeight: 0 }}>
+        <View style={{ flex: 1, padding: SSpace.md, minHeight: 0 }}>
           <SubtitleStyleStudio sideBySide />
-        </View>
-
-        {/* Modal Footer */}
-        <View
-          style={{
-            flexDirection: "row",
-            justifyContent: "flex-end",
-            paddingHorizontal: 20,
-            paddingVertical: 12,
-            backgroundColor: palette().card,
-            borderTopWidth: SHair.base,
-            borderTopColor: palette().border,
-          }}
-        >
-          <SPrimaryButton
-            label={t("common.done")}
-            compact
-            onPress={props.onClose}
-          />
         </View>
       </View>
     </Dialog>

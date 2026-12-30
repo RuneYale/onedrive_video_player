@@ -7,8 +7,12 @@
 
 import { MediaSession, cleanup, effect, keymap } from "nsh";
 
+let mediaSessionOwnerSeq = 0;
+let activeMediaSessionOwner = 0;
+
 export interface PlayerInputHandlers {
   playing: () => boolean;
+  isFocused?: () => boolean;
   isModalOpen?: () => boolean;
   onTogglePlay: () => void;
   onSeekBy: (deltaSeconds: number) => void;
@@ -30,6 +34,7 @@ export function bindPlayerShortcutsAndMediaSession(
   };
 
   const guard = (fn: () => void) => () => {
+    if (handlers.isFocused && !handlers.isFocused()) return;
     if (handlers.isModalOpen?.()) return;
     fn();
   };
@@ -47,29 +52,51 @@ export function bindPlayerShortcutsAndMediaSession(
   keymap.bind("c", guard(handlers.onCycleSubtitle), keyOpts);
   keymap.bind("[", guard(() => handlers.onStepRate(-1)), keyOpts);
   keymap.bind("]", guard(() => handlers.onStepRate(1)), keyOpts);
-  keymap.bind("escape", handlers.onEscape, { when: "always" });
+  keymap.bind(
+    "escape",
+    () => {
+      if (handlers.isFocused && !handlers.isFocused()) return;
+      handlers.onEscape();
+    },
+    { when: "always" },
+  );
+
+  const ownerId = ++mediaSessionOwnerSeq;
+
+  const claimMediaSession = () => {
+    activeMediaSessionOwner = ownerId;
+    try {
+      MediaSession.setActionHandler("play", () => {
+        if (!handlers.playing()) handlers.onTogglePlay();
+      });
+      MediaSession.setActionHandler("pause", () => {
+        if (handlers.playing()) handlers.onTogglePlay();
+      });
+      MediaSession.setActionHandler("stop", handlers.onStop);
+    } catch {
+      // Ignore if MediaSession capability is not granted
+    }
+  };
+
+  claimMediaSession();
 
   effect(() => {
+    const isPlaying = handlers.playing();
+    const focused = handlers.isFocused ? handlers.isFocused() : true;
+    if (focused) {
+      claimMediaSession();
+    }
+    if (activeMediaSessionOwner !== ownerId) return;
     try {
-      MediaSession.playbackState = handlers.playing() ? "playing" : "paused";
+      MediaSession.playbackState = isPlaying ? "playing" : "paused";
     } catch {
       // Ignore if MediaSession capability is not granted
     }
   });
 
-  try {
-    MediaSession.setActionHandler("play", () => {
-      if (!handlers.playing()) handlers.onTogglePlay();
-    });
-    MediaSession.setActionHandler("pause", () => {
-      if (handlers.playing()) handlers.onTogglePlay();
-    });
-    MediaSession.setActionHandler("stop", handlers.onStop);
-  } catch {
-    // Ignore if MediaSession capability is not granted
-  }
-
   cleanup(() => {
+    if (activeMediaSessionOwner !== ownerId) return;
+    activeMediaSessionOwner = 0;
     try {
       MediaSession.playbackState = "none";
       MediaSession.metadata = null;

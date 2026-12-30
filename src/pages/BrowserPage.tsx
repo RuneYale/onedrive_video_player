@@ -16,7 +16,7 @@ import {
 } from "nsh";
 import type { ContextMenuEvent, InputRef } from "nsh";
 import { Input } from "nsh/base";
-import { Menu } from "nsh/desktop";
+import { Menu, focusedWindow } from "nsh/desktop";
 import type { MenuItem } from "nsh/desktop";
 import { localizeAppError, t } from "../i18n";
 import { isVideoFile, sortDriveItems } from "../models/drive";
@@ -66,7 +66,12 @@ export function BrowserPage(props: BrowserPageProps) {
   keymap.bind(
     "mod+f",
     () => {
-      if (props.active === false || props.modalOpen) return;
+      if (
+        props.active === false ||
+        props.modalOpen ||
+        (focusedWindow()?.id ?? "").startsWith("player")
+      )
+        return;
       searchRef?.focus();
     },
     { when: "always" },
@@ -74,7 +79,12 @@ export function BrowserPage(props: BrowserPageProps) {
   keymap.bind(
     "escape",
     () => {
-      if (props.active === false || props.modalOpen) return;
+      if (
+        props.active === false ||
+        props.modalOpen ||
+        (focusedWindow()?.id ?? "").startsWith("player")
+      )
+        return;
       if (query().length > 0) {
         query.set("");
         searchRef?.blur();

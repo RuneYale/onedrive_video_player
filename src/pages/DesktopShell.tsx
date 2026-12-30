@@ -6,7 +6,7 @@
  */
 
 import { Text, View, cleanup, effect, keymap, signal } from "nsh";
-import { currentWindow } from "nsh/desktop";
+import { currentWindow, focusedWindow } from "nsh/desktop";
 import type { WindowPlacement, WindowRef } from "nsh/desktop";
 import { type TranslationKey, t } from "../i18n";
 import type { DriveItem } from "../models/drive";
@@ -140,10 +140,29 @@ export function DesktopShell(props: DesktopShellProps) {
     }
   });
 
-  // Tab switching shortcuts: Ctrl+1 / Ctrl+2 / Ctrl+3
-  keymap.bind("mod+1", () => selectTab("browse"), { when: "always" });
-  keymap.bind("mod+2", () => selectTab("recent"), { when: "always" });
-  keymap.bind("mod+3", () => selectTab("settings"), { when: "always" });
+  // Tab switching shortcuts: Ctrl+1 / Ctrl+2 / Ctrl+3 (main window only)
+  const isMainFocused = () => !(focusedWindow()?.id ?? "").startsWith("player");
+  keymap.bind(
+    "mod+1",
+    () => {
+      if (isMainFocused()) selectTab("browse");
+    },
+    { when: "always" },
+  );
+  keymap.bind(
+    "mod+2",
+    () => {
+      if (isMainFocused()) selectTab("recent");
+    },
+    { when: "always" },
+  );
+  keymap.bind(
+    "mod+3",
+    () => {
+      if (isMainFocused()) selectTab("settings");
+    },
+    { when: "always" },
+  );
 
   function handleSelectFolder(id: string, name: string) {
     void folderStore.select({ id, name });

@@ -17,7 +17,7 @@ import {
 } from "nsh";
 import type { ContextMenuEvent, InputRef } from "nsh";
 import { AlertDialog, Input } from "nsh/base";
-import { Menu } from "nsh/desktop";
+import { Menu, focusedWindow } from "nsh/desktop";
 import { formatRelativeTimeLocalized, t } from "../i18n";
 import type { RecentPlayItem } from "../models/playback";
 import { desktopUiStore } from "../stores/desktopUiStore";
@@ -46,7 +46,12 @@ export function RecentPage(props: RecentPageProps) {
   keymap.bind(
     "mod+f",
     () => {
-      if (props.active === false || props.modalOpen) return;
+      if (
+        props.active === false ||
+        props.modalOpen ||
+        (focusedWindow()?.id ?? "").startsWith("player")
+      )
+        return;
       searchRef?.focus();
     },
     { when: "always" },
@@ -55,7 +60,12 @@ export function RecentPage(props: RecentPageProps) {
   keymap.bind(
     "escape",
     () => {
-      if (props.active === false || props.modalOpen) return;
+      if (
+        props.active === false ||
+        props.modalOpen ||
+        (focusedWindow()?.id ?? "").startsWith("player")
+      )
+        return;
       if (query().length > 0) {
         query.set("");
         searchRef?.blur();

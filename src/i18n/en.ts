@@ -71,10 +71,12 @@ export const en = {
     "Copy the code below, open Microsoft’s verification page, and approve access.",
   "login.verificationCode": "Verification code",
   "login.copyCode": "Copy code",
+  "login.copyUrl": "Copy sign-in URL",
   "login.copyAndOpen": "Copy code & open browser",
   "login.openSignInPage": "Open sign-in page",
   "login.waitingConfirm": "Waiting for confirmation…",
   "login.toastCodeCopied": "Verification code copied",
+  "login.toastUrlCopied": "Sign-in URL copied",
   "login.toastCopyFailed": "Failed to copy code",
   "login.toastBrowserFailed": "Could not open browser",
 
@@ -126,6 +128,10 @@ export const en = {
 
   // Settings Page
   "settings.title": "Settings",
+  "settings.tabGeneral": "General",
+  "settings.tabSubtitles": "Subtitles",
+  "settings.tabAbout": "About",
+  "settings.generalSection": "Library & Language",
   "settings.accountSection": "Account",
   "settings.microsoftAccount": "Microsoft Account",
   "settings.signedInToOneDrive": "Signed in to OneDrive",
@@ -194,6 +200,8 @@ export const en = {
   "subtitleStudio.previewHint":
     "Live preview applies to plain-text subtitles (SRT/VTT). ASS/SSA tracks keep their embedded styling.",
   "subtitleStudio.sectionText": "Text",
+  "subtitleStudio.sectionTypography": "Typography & Position",
+  "subtitleStudio.sectionBackdrop": "Background & Outline",
   "subtitleStudio.size": "Size",
   "subtitleStudio.lineHeight": "Line height",
   "subtitleStudio.weight": "Weight",

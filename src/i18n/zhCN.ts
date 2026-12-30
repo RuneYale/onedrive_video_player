@@ -70,10 +70,12 @@ export const zhCN: Record<TranslationKey, string> = {
     "复制下方验证码，打开 Microsoft 验证页面并确认授权。",
   "login.verificationCode": "验证码",
   "login.copyCode": "复制验证码",
+  "login.copyUrl": "复制授权网址",
   "login.copyAndOpen": "复制验证码并打开浏览器",
   "login.openSignInPage": "打开登录页面",
   "login.waitingConfirm": "正在等待授权确认…",
   "login.toastCodeCopied": "验证码已复制",
+  "login.toastUrlCopied": "授权网址已复制",
   "login.toastCopyFailed": "复制验证码失败",
   "login.toastBrowserFailed": "无法打开浏览器",
 
@@ -124,6 +126,10 @@ export const zhCN: Record<TranslationKey, string> = {
 
   // Settings Page
   "settings.title": "设置",
+  "settings.tabGeneral": "常规",
+  "settings.tabSubtitles": "字幕样式",
+  "settings.tabAbout": "关于",
+  "settings.generalSection": "媒体库与语言",
   "settings.accountSection": "账号",
   "settings.microsoftAccount": "Microsoft 账号",
   "settings.signedInToOneDrive": "已登录 OneDrive",
@@ -190,6 +196,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "subtitleStudio.previewHint":
     "实时预览适用于纯文本字幕（SRT / VTT）；ASS / SSA 字幕将保留原有内嵌样式。",
   "subtitleStudio.sectionText": "文字",
+  "subtitleStudio.sectionTypography": "文字与位置",
+  "subtitleStudio.sectionBackdrop": "背景与描边",
   "subtitleStudio.size": "字号",
   "subtitleStudio.lineHeight": "行高",
   "subtitleStudio.weight": "字重",

@@ -42,6 +42,7 @@ const AUTO_HIDE_MS = 3000;
 const SAVE_INTERVAL_MS = 30_000;
 
 export interface PlayerPageProps {
+  launchId?: number;
   initialVideo: DriveItem;
   playlist: DriveItem[];
   allFolderItems: DriveItem[];
@@ -367,8 +368,27 @@ export function PlayerPage(props: PlayerPageProps) {
     }
   }
 
-  // Launch initial video on mount
+  // Launch initial video on mount and switch cleanly when main window launches
+  // a new video while this standalone player window is already open.
+  let lastLaunchId = props.launchId;
   void openVideo(props.initialVideo, Boolean(props.startFromBeginning));
+  effect(() => {
+    const nextId = props.launchId;
+    if (nextId === undefined || nextId === lastLaunchId) return;
+    lastLaunchId = nextId;
+    const nextVideo = props.initialVideo;
+    const nextPlaylist =
+      props.playlist.length > 0 ? props.playlist : [nextVideo];
+    const nextFolderItems =
+      props.allFolderItems.length > 0 ? props.allFolderItems : [nextVideo];
+    const fromBeginning = Boolean(props.startFromBeginning);
+    void Promise.resolve().then(() => {
+      persistCurrentProgress();
+      playlist.set(nextPlaylist);
+      folderItems.set(nextFolderItems);
+      void openVideo(nextVideo, fromBeginning);
+    });
+  });
 
   // ==========================================================================
   // Playback Transport Actions
@@ -514,6 +534,7 @@ export function PlayerPage(props: PlayerPageProps) {
 
   bindPlayerShortcutsAndMediaSession({
     playing,
+    isFocused: () => win?.state()?.focused ?? true,
     isModalOpen: () => subtitleStudioOpen() || speedOpen() || tracksOpen(),
     onTogglePlay: togglePlay,
     onSeekBy: seekBy,
