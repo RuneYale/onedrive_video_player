@@ -16,7 +16,7 @@ pub(crate) fn subtitle_style_to_mpv_props(style: &JsonValue) -> Vec<(&'static st
         .get("fontSize")
         .and_then(JsonValue::as_f64)
         .filter(|v| v.is_finite() && *v > 0.0)
-        .unwrap_or(30.0);
+        .unwrap_or(48.0);
     let mpv_font_size = ((font_size * 2.0) / 3.0).round().clamp(8.0, 200.0) as i64;
 
     let is_bold = style
@@ -38,7 +38,7 @@ pub(crate) fn subtitle_style_to_mpv_props(style: &JsonValue) -> Vec<(&'static st
     let show_bg = style
         .get("showBackground")
         .and_then(JsonValue::as_bool)
-        .unwrap_or(true);
+        .unwrap_or(false);
     let sub_back_color = if show_bg {
         style
             .get("backgroundColor")
@@ -51,7 +51,7 @@ pub(crate) fn subtitle_style_to_mpv_props(style: &JsonValue) -> Vec<(&'static st
     let outline_enabled = style
         .get("outlineEnabled")
         .and_then(JsonValue::as_bool)
-        .unwrap_or(false);
+        .unwrap_or(true);
     let outline_width = style
         .get("outlineWidth")
         .and_then(JsonValue::as_f64)
@@ -66,7 +66,7 @@ pub(crate) fn subtitle_style_to_mpv_props(style: &JsonValue) -> Vec<(&'static st
     let sub_border_color = style
         .get("outlineColor")
         .and_then(parse_color_to_mpv_argb)
-        .unwrap_or_else(|| "#FF000000".to_owned());
+        .unwrap_or_else(|| "#E2000000".to_owned());
 
     let sub_border_style = if show_bg {
         "background-box"
@@ -78,7 +78,7 @@ pub(crate) fn subtitle_style_to_mpv_props(style: &JsonValue) -> Vec<(&'static st
         .get("verticalPosition")
         .and_then(JsonValue::as_f64)
         .filter(|v| v.is_finite())
-        .unwrap_or(100.0)
+        .unwrap_or(95.0)
         .round()
         .clamp(0.0, 100.0) as i64;
 

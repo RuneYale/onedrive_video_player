@@ -7,6 +7,6 @@ drive.ts: OneDrive `DriveItem`, `DriveFolder`, `DriveSnapshot`, sort/view enums,
 errors.ts: Unified `AppError` hierarchy (`NetworkError`, `AuthError`, `SessionExpiredError`, `NotAuthenticatedError`, `NotFoundError`, `RateLimitError`, `ServerError`, `PlaybackError`, `DeviceCode*Error`) and HTTP error mapper
 index.ts: Barrel re-export for all domain models and pure helpers
 playback.ts: `PlaybackProgressEntry`, `RecentPlayItem`, `SelectedFolder`, 95% completion check, and progress fraction helper
-subtitle.ts: `SubtitleStyle` defaults, 11 color presets, style normalizer, `MpvTrack`, `SubtitleChoice`, `AudioChoice`, and `SubtitleChoiceGroups`
+subtitle.ts: `SubtitleStyle` defaults (fansub `Dial-CHS` baseline + `verticalPosition`), 12 color presets, style normalizer, `MpvTrack`, `SubtitleChoice`, `AudioChoice`, and `SubtitleChoiceGroups`
 
 [PROTOCOL]: Update this header on change, then check GEMINI.md

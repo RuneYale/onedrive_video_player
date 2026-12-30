@@ -571,7 +571,7 @@ describe("HttpClient retries, GraphService guards & Stores", () => {
     await sStore.flush();
     expect(styleMem.snapshot()[SUBTITLE_STYLE_STORAGE_KEY]).toContain("42");
     await sStore.reset();
-    expect(sStore.style().fontSize).toBe(30);
+    expect(sStore.style().fontSize).toBe(48);
     sStore.dispose();
 
     // playbackStore: load() swallows storage failure cleanly

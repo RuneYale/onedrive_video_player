@@ -59,8 +59,12 @@ fn cache_root_dir() -> PathBuf {
 
         for dir in candidates {
             if fs::create_dir_all(&dir).is_ok() {
-                prune_stale_entries(&dir);
-                return dir;
+                let probe = dir.join(format!(".probe.{}", std::process::id()));
+                if File::create(&probe).is_ok() {
+                    let _ = fs::remove_file(&probe);
+                    prune_stale_entries(&dir);
+                    return dir;
+                }
             }
         }
         std::env::temp_dir().join("odvp-sub-cache")

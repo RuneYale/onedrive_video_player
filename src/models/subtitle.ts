@@ -27,24 +27,29 @@ export interface SubtitleStyle {
   verticalPosition: number;
 }
 
-/** Default subtitle style matching the original Flutter implementation 1:1. */
+/**
+ * Default subtitle style modeled after fansub `Dial-CHS` styling:
+ * crisp DemiBold white text with a soft dark outline (`&H1D000000`), no opaque box,
+ * and a 5% bottom lift (`MarginV: 36` on `720p`).
+ */
 export const DEFAULT_SUBTITLE_STYLE: Readonly<SubtitleStyle> = {
-  fontSize: 30,
+  fontSize: 48,
   fontWeight: 600,
   color: "#FFFFFFFF",
   backgroundColor: "#B3000000",
-  showBackground: true,
-  outlineEnabled: false,
-  outlineColor: "#FF000000",
+  showBackground: false,
+  outlineEnabled: true,
+  outlineColor: "#E2000000",
   outlineWidth: 2.0,
-  lineHeight: 1.4,
-  verticalPosition: 100,
+  lineHeight: 1.35,
+  verticalPosition: 95,
 };
 
-/** 11 preset swatch colors in `#AARRGGBB` notation matching SubtitleStyleEditor. */
+/** 12 preset swatch colors in `#AARRGGBB` notation for SubtitleStyleStudio. */
 export const SUBTITLE_COLOR_PRESETS = [
   "#FFFFFFFF",
   "#FF000000",
+  "#E2000000",
   "#FFFFEB3B",
   "#FFFFC107",
   "#FFFF5722",

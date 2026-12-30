@@ -112,20 +112,20 @@ describe("Config & Subtitle Defaults", () => {
     expect(AppInfo.version).toBe("2.0.0");
   });
 
-  test("SubtitleStyle defaults and 11 color presets match original spec", () => {
+  test("SubtitleStyle defaults and 12 color presets match Dial-CHS baseline", () => {
     expect(DEFAULT_SUBTITLE_STYLE).toEqual({
-      fontSize: 30,
+      fontSize: 48,
       fontWeight: 600,
       color: "#FFFFFFFF",
       backgroundColor: "#B3000000",
-      showBackground: true,
-      outlineEnabled: false,
-      outlineColor: "#FF000000",
+      showBackground: false,
+      outlineEnabled: true,
+      outlineColor: "#E2000000",
       outlineWidth: 2.0,
-      lineHeight: 1.4,
-      verticalPosition: 100,
+      lineHeight: 1.35,
+      verticalPosition: 95,
     });
-    expect(SUBTITLE_COLOR_PRESETS).toHaveLength(11);
+    expect(SUBTITLE_COLOR_PRESETS).toHaveLength(12);
     expect(normalizeSubtitleStyle({ fontWeight: 580 }).fontWeight).toBe(600);
     expect(normalizeSubtitleStyle({ verticalPosition: 85.4 }).verticalPosition).toBe(85);
     expect(normalizeSubtitleStyle({ verticalPosition: -10 }).verticalPosition).toBe(0);
