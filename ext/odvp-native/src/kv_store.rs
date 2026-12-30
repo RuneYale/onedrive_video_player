@@ -21,16 +21,19 @@ const LEGACY_STORAGE_FILE_NAME: &str = "storage.json";
 const RENAME_RETRY_DELAYS_MS: [u64; 4] = [15, 40, 80, 150];
 static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
+/// Atomic Windows-safe key-value persistence module (`kv_store.json`).
 #[module]
 pub struct KvStore;
 
 #[module]
 impl KvStore {
+    /// Reads the string value stored under `key`, or `None` if absent.
     pub fn get_item(key: String) -> Option<String> {
         let mut engine = global_engine().lock().unwrap_or_else(|e| e.into_inner());
         engine.get(&key)
     }
 
+    /// Persists `value` under `key` atomically; returns `false` on I/O failure.
     pub fn set_item(key: String, value: String) -> bool {
         let mut engine = global_engine().lock().unwrap_or_else(|e| e.into_inner());
         match engine.set(key, value) {
@@ -45,6 +48,7 @@ impl KvStore {
         }
     }
 
+    /// Deletes `key` if present and persists the updated store; returns `false` on I/O failure.
     pub fn remove_item(key: String) -> bool {
         let mut engine = global_engine().lock().unwrap_or_else(|e| e.into_inner());
         match engine.remove(&key) {

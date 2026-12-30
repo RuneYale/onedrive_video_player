@@ -13,9 +13,9 @@ use serde_json::{Value as JsonValue, json};
 use crate::mpv_ffi::{
     MPV_END_FILE_REASON_EOF, MPV_END_FILE_REASON_ERROR, MPV_END_FILE_REASON_QUIT,
     MPV_END_FILE_REASON_REDIRECT, MPV_END_FILE_REASON_STOP, MPV_EVENT_COMMAND_REPLY,
-    MPV_EVENT_END_FILE, MPV_EVENT_FILE_LOADED, MPV_EVENT_PROPERTY_CHANGE, MPV_EVENT_VIDEO_RECONFIG,
-    MPV_FORMAT_DOUBLE, MPV_FORMAT_FLAG, MPV_FORMAT_INT64, MPV_FORMAT_NONE, MpvClient, MpvEvent,
-    MpvEventEndFile, MpvEventProperty,
+    MPV_EVENT_END_FILE, MPV_EVENT_FILE_LOADED, MPV_EVENT_LOG_MESSAGE, MPV_EVENT_PROPERTY_CHANGE,
+    MPV_EVENT_VIDEO_RECONFIG, MPV_FORMAT_DOUBLE, MPV_FORMAT_FLAG, MPV_FORMAT_INT64,
+    MPV_FORMAT_NONE, MpvClient, MpvEvent, MpvEventEndFile, MpvEventLogMessage, MpvEventProperty,
 };
 
 const PROP_TIME_POS: u64 = 1;
@@ -186,6 +186,39 @@ pub(crate) fn handle_mpv_event(
                         "odvp-native: non-fatal async mpv command `{cmd}` failed ({}): {msg}",
                         ev.error
                     );
+                }
+            }
+        }
+        MPV_EVENT_LOG_MESSAGE => {
+            if !ev.data.is_null() {
+                let msg = unsafe { *(ev.data as *const MpvEventLogMessage) };
+                let prefix = if msg.prefix.is_null() {
+                    "mpv"
+                } else {
+                    unsafe { CStr::from_ptr(msg.prefix) }
+                        .to_str()
+                        .unwrap_or("mpv")
+                };
+                let level = if msg.level.is_null() {
+                    "warn"
+                } else {
+                    unsafe { CStr::from_ptr(msg.level) }
+                        .to_str()
+                        .unwrap_or("warn")
+                };
+                let text = if msg.text.is_null() {
+                    ""
+                } else {
+                    unsafe { CStr::from_ptr(msg.text) }
+                        .to_str()
+                        .unwrap_or("")
+                        .trim()
+                };
+                if !text.is_empty() {
+                    match level {
+                        "fatal" | "error" => log::error!("odvp-native [mpv/{prefix}]: {text}"),
+                        _ => log::warn!("odvp-native [mpv/{prefix}]: {text}"),
+                    }
                 }
             }
         }

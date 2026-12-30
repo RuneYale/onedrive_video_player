@@ -210,6 +210,7 @@ fn run_worker_inner(
     let mpv_lib = MpvLib::load_cached(&mpv_path)?;
     let mut mpv = MpvClient::create(mpv_lib)?;
     mpv.bind_wakeup(shared.wakeup.clone());
+    mpv.request_log_messages("warn");
     configure_mpv(&mpv);
     mpv.initialize()?;
     observe_mpv_properties(&mpv)?;
@@ -408,16 +409,15 @@ fn configure_mpv(mpv: &MpvClient) {
         ("hwdec", "auto-copy"),
         ("keep-open", "yes"),
         ("idle", "yes"),
-        // Preserve ASS/SSA script styling, embedded container fonts, and VSFilter semantics.
+        // Preserve ASS/SSA script styling, embedded container fonts, and MKV subtitle preroll.
+        ("sub-visibility", "yes"),
         ("sub-ass", "yes"),
         ("sub-ass-override", "no"),
         ("embeddedfonts", "yes"),
         ("sub-font-provider", "auto"),
-        ("sub-ass-vsfilter-aspect-compat", "yes"),
-        ("sub-ass-vsfilter-blur-compat", "yes"),
-        ("sub-ass-vsfilter-color-compat", "basic"),
         ("sub-ass-scale-with-window", "no"),
         ("sub-codepage", "auto"),
+        ("demuxer-mkv-subtitle-preroll", "yes"),
         ("tone-mapping", "auto"),
         ("cache", "yes"),
         ("cache-pause", "yes"),
@@ -469,8 +469,12 @@ fn configure_mpv(mpv: &MpvClient) {
     } else if let Err(err) = mpv.set_option_string("tls-verify", "no") {
         log::warn!("odvp-native: mpv option `tls-verify=no` warning: {err}");
     }
-    // Disable Lua script options silently when present; minimal no-Lua libmpv builds omit them.
-    for (k, v) in [("ytdl", "no"), ("osc", "no")] {
+    // Optional version-specific options: silently skipped when absent in older/minimal libmpv builds.
+    for (k, v) in [
+        ("ytdl", "no"),
+        ("osc", "no"),
+        ("sub-ass-use-video-data", "all"),
+    ] {
         let _ = mpv.set_option_string(k, v);
     }
 }
@@ -535,7 +539,24 @@ fn apply_worker_msg(
         WorkerMsg::SetAudioTrack(id) => mpv.set_property_string("aid", &id),
         WorkerMsg::SetSubtitleTrack(id) => {
             *sub_load_seq += 1;
-            mpv.set_property_string("sid", &id)
+            let prev_sid = mpv.get_property_string("sid").unwrap_or_default();
+            if id != "no" {
+                let _ = mpv.set_property_string("sub-visibility", "yes");
+            }
+            let res = mpv.set_property_string("sid", &id);
+            // Switching to an embedded subtitle mid-playback when the demuxer has already
+            // buffered up to 120s ahead leaves that track's packets missing from the cache.
+            // A zero-offset exact seek hits the local RAM proxy and re-demuxes the track
+            // immediately (and forces a paused-frame redraw).
+            if res.is_ok()
+                && state.loaded_emitted
+                && id != "no"
+                && prev_sid != id
+                && !(id == "auto" && !prev_sid.is_empty() && prev_sid != "no")
+            {
+                let _ = mpv.command_async(CMD_SEEK, &["seek", "0", "relative+exact"]);
+            }
+            res
         }
         WorkerMsg::LoadExternalSubtitle { url, title } => {
             *sub_load_seq += 1;

@@ -106,6 +106,15 @@ pub(crate) struct MpvEventEndFile {
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
+pub(crate) struct MpvEventLogMessage {
+    pub prefix: *const c_char,
+    pub level: *const c_char,
+    pub text: *const c_char,
+    pub log_level: c_int,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct MpvRenderParam {
     pub param_type: c_int,
     pub data: *mut c_void,
@@ -154,6 +163,7 @@ type MpvCommandFn = unsafe extern "C" fn(*mut MpvHandle, *const *const c_char) -
 type MpvCommandAsyncFn = unsafe extern "C" fn(*mut MpvHandle, u64, *const *const c_char) -> c_int;
 type MpvWaitEventFn = unsafe extern "C" fn(*mut MpvHandle, c_double) -> *const MpvEvent;
 type MpvWakeupFn = unsafe extern "C" fn(*mut MpvHandle);
+type MpvRequestLogMessagesFn = unsafe extern "C" fn(*mut MpvHandle, *const c_char) -> c_int;
 type MpvRenderContextCreateFn =
     unsafe extern "C" fn(*mut *mut MpvRenderContext, *mut MpvHandle, *mut MpvRenderParam) -> c_int;
 type MpvRenderContextSetUpdateCallbackFn =
@@ -182,6 +192,7 @@ pub(crate) struct MpvLib {
     pub mpv_command_async: MpvCommandAsyncFn,
     pub mpv_wait_event: MpvWaitEventFn,
     pub mpv_wakeup: MpvWakeupFn,
+    pub mpv_request_log_messages: Option<MpvRequestLogMessagesFn>,
     pub mpv_render_context_create: MpvRenderContextCreateFn,
     pub mpv_render_context_set_update_callback: MpvRenderContextSetUpdateCallbackFn,
     pub mpv_render_context_update: MpvRenderContextUpdateFn,
@@ -246,6 +257,10 @@ impl MpvLib {
                 mpv_command_async: load_fn!(b"mpv_command_async\0", MpvCommandAsyncFn),
                 mpv_wait_event: load_fn!(b"mpv_wait_event\0", MpvWaitEventFn),
                 mpv_wakeup: load_fn!(b"mpv_wakeup\0", MpvWakeupFn),
+                mpv_request_log_messages: lib
+                    .get::<MpvRequestLogMessagesFn>(b"mpv_request_log_messages\0")
+                    .ok()
+                    .map(|s| *s),
                 mpv_render_context_create: load_fn!(
                     b"mpv_render_context_create\0",
                     MpvRenderContextCreateFn
@@ -386,6 +401,15 @@ impl MpvClient {
     pub(crate) fn initialize(&self) -> Result<(), String> {
         let code = unsafe { (self.lib.mpv_initialize)(self.handle) };
         self.check("mpv_initialize", code)
+    }
+
+    pub(crate) fn request_log_messages(&self, min_level: &str) {
+        let Some(func) = self.lib.mpv_request_log_messages else {
+            return;
+        };
+        if let Ok(c_level) = CString::new(min_level) {
+            let _ = unsafe { func(self.handle, c_level.as_ptr()) };
+        }
     }
 
     pub(crate) fn set_option_string(&self, name: &str, value: &str) -> Result<(), String> {
@@ -623,15 +647,14 @@ mod tests {
         client.set_option_string("osd-level", "0").unwrap();
         client.set_option_string("config", "no").unwrap();
         for (k, v) in [
+            ("sub-visibility", "yes"),
             ("sub-ass", "yes"),
             ("sub-ass-override", "no"),
             ("embeddedfonts", "yes"),
             ("sub-font-provider", "auto"),
-            ("sub-ass-vsfilter-aspect-compat", "yes"),
-            ("sub-ass-vsfilter-blur-compat", "yes"),
-            ("sub-ass-vsfilter-color-compat", "basic"),
             ("sub-ass-scale-with-window", "no"),
             ("sub-codepage", "auto"),
+            ("demuxer-mkv-subtitle-preroll", "yes"),
         ] {
             client
                 .set_option_string(k, v)
