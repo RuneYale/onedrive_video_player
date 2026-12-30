@@ -7,6 +7,8 @@
 
 #[cfg(target_os = "windows")]
 mod angle_dcomp;
+#[cfg(test)]
+mod arch_guards;
 mod dll_loader;
 #[cfg(target_os = "windows")]
 mod egl_ffi;
