@@ -1,14 +1,32 @@
 /*!
- * [INPUT]: depends on nsh_platform_windows::ComponentContext, serde_json, and crate::mpv_ffi
- * [OUTPUT]: exports CMD_LOADFILE/CMD_SEEK/CMD_SUB_ADD/CMD_STOP/CMD_SUB_RELOAD async tags, PlaybackSnapshot, observe_mpv_properties(), handle_mpv_event(), and emit_progress()
- * [POS]: libmpv event translation and JSON event emission layer used by mpv_worker inside ext/odvp-native
+ * [INPUT]: depends on serde_json and crate::mpv_ffi (plus platform ComponentContext adapters on Windows/Android)
+ * [OUTPUT]: exports MpvEventSink trait, CMD_LOADFILE/CMD_SEEK/CMD_SUB_ADD/CMD_STOP/CMD_SUB_RELOAD async tags, PlaybackSnapshot, observe_mpv_properties(), handle_mpv_event(), and emit_progress()
+ * [POS]: cross-platform libmpv event translation and JSON event emission layer used by Windows and Android workers inside ext/odvp-native
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
 use std::ffi::{CStr, c_int};
 
-use nsh_platform_windows::ComponentContext;
 use serde_json::{Value as JsonValue, json};
+
+/// Platform-agnostic event sink bridging native worker threads back to TSX `on<Event>` handlers.
+pub(crate) trait MpvEventSink: Send + Sync {
+    fn emit_event(&self, name: &str, data: JsonValue);
+}
+
+#[cfg(target_os = "windows")]
+impl MpvEventSink for nsh_platform_windows::ComponentContext {
+    fn emit_event(&self, name: &str, data: JsonValue) {
+        self.emit(name, data);
+    }
+}
+
+#[cfg(target_os = "android")]
+impl MpvEventSink for nsh_android::ComponentContext {
+    fn emit_event(&self, name: &str, data: JsonValue) {
+        self.emit(name, data);
+    }
+}
 
 use crate::mpv_ffi::{
     MPV_END_FILE_REASON_EOF, MPV_END_FILE_REASON_ERROR, MPV_END_FILE_REASON_QUIT,
@@ -104,12 +122,12 @@ pub(crate) fn observe_mpv_properties(mpv: &MpvClient) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn handle_mpv_event(
+pub(crate) fn handle_mpv_event<S: MpvEventSink>(
     mpv: &MpvClient,
     ev: MpvEvent,
     state: &mut PlaybackSnapshot,
     progress_dirty: &mut bool,
-    ctx: &ComponentContext,
+    ctx: &S,
 ) {
     match ev.event_id {
         MPV_EVENT_FILE_LOADED => {
@@ -127,7 +145,7 @@ pub(crate) fn handle_mpv_event(
             }
             state.buffering = false;
             state.loaded_emitted = true;
-            ctx.emit(
+            ctx.emit_event(
                 "buffer",
                 json!({ "buffering": false, "cacheDuration": state.cache_duration }),
             );
@@ -159,10 +177,10 @@ pub(crate) fn handle_mpv_event(
                 };
                 if end.reason == MPV_END_FILE_REASON_ERROR {
                     let msg = mpv.lib().error_string(end.error);
-                    ctx.emit("error", json!({ "message": msg, "code": end.error }));
+                    ctx.emit_event("error", json!({ "message": msg, "code": end.error }));
                 }
                 if end.reason == MPV_END_FILE_REASON_EOF {
-                    ctx.emit("end", json!({ "reason": reason }));
+                    ctx.emit_event("end", json!({ "reason": reason }));
                 }
             }
         }
@@ -175,7 +193,7 @@ pub(crate) fn handle_mpv_event(
                         "odvp-native: async mpv command `{cmd}` failed ({}): {msg}",
                         ev.error
                     );
-                    ctx.emit("error", json!({ "message": msg, "code": ev.error }));
+                    ctx.emit_event("error", json!({ "message": msg, "code": ev.error }));
                 } else if ev.reply_userdata == CMD_SUB_ADD {
                     log::warn!(
                         "odvp-native: external subtitle command `{cmd}` failed ({}): {msg}",
@@ -233,13 +251,13 @@ pub(crate) fn handle_mpv_event(
     }
 }
 
-fn handle_property_change(
+fn handle_property_change<S: MpvEventSink>(
     mpv: &MpvClient,
     userdata: u64,
     prop: MpvEventProperty,
     state: &mut PlaybackSnapshot,
     progress_dirty: &mut bool,
-    ctx: &ComponentContext,
+    ctx: &S,
 ) {
     let read_f64 = || -> Option<f64> {
         if prop.format == MPV_FORMAT_DOUBLE && !prop.data.is_null() {
@@ -301,7 +319,7 @@ fn handle_property_change(
                 && state.buffering != buf
             {
                 state.buffering = buf;
-                ctx.emit(
+                ctx.emit_event(
                     "buffer",
                     json!({ "buffering": buf, "cacheDuration": state.cache_duration }),
                 );
@@ -361,20 +379,20 @@ fn handle_property_change(
     }
 }
 
-fn emit_load(ctx: &ComponentContext, state: &PlaybackSnapshot) {
-    ctx.emit(
+fn emit_load<S: MpvEventSink>(ctx: &S, state: &PlaybackSnapshot) {
+    ctx.emit_event(
         "load",
         json!({ "duration": state.duration, "width": state.width, "height": state.height }),
     );
 }
 
-pub(crate) fn emit_progress(ctx: &ComponentContext, state: &PlaybackSnapshot) {
+pub(crate) fn emit_progress<S: MpvEventSink>(ctx: &S, state: &PlaybackSnapshot) {
     let buffered = (state.position + state.cache_duration).min(if state.duration > 0.0 {
         state.duration
     } else {
         f64::MAX
     });
-    ctx.emit(
+    ctx.emit_event(
         "progress",
         json!({
             "position": state.position,
@@ -385,8 +403,8 @@ pub(crate) fn emit_progress(ctx: &ComponentContext, state: &PlaybackSnapshot) {
     );
 }
 
-fn emit_state(ctx: &ComponentContext, state: &PlaybackSnapshot) {
-    ctx.emit(
+fn emit_state<S: MpvEventSink>(ctx: &S, state: &PlaybackSnapshot) {
+    ctx.emit_event(
         "state",
         json!({
             "playing": !state.paused,
@@ -403,7 +421,7 @@ fn emit_state(ctx: &ComponentContext, state: &PlaybackSnapshot) {
     );
 }
 
-fn emit_tracks(mpv: &MpvClient, state: &mut PlaybackSnapshot, ctx: &ComponentContext) {
+fn emit_tracks<S: MpvEventSink>(mpv: &MpvClient, state: &mut PlaybackSnapshot, ctx: &S) {
     let Some(raw_json) = mpv.get_property_string("track-list") else {
         return;
     };
@@ -451,7 +469,7 @@ fn emit_tracks(mpv: &MpvClient, state: &mut PlaybackSnapshot, ctx: &ComponentCon
             _ => {}
         }
     }
-    ctx.emit(
+    ctx.emit_event(
         "tracks",
         json!({ "audio": audio, "subtitles": subtitles, "video": video }),
     );

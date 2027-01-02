@@ -161,6 +161,7 @@ export const en = {
   "settings.shortcutMute": "Toggle mute",
   "settings.shortcutFullscreen": "Toggle fullscreen",
   "settings.shortcutCycleSub": "Cycle subtitle tracks",
+  "settings.shortcutToggleControls": "Show / hide controls",
   "settings.shortcutRate": "Decrease / increase playback speed",
   "settings.shortcutTabs": "Switch Browse / Recent / Settings",
   "settings.shortcutSearch": "Focus search filter",
@@ -227,6 +228,7 @@ export const en = {
 
   // Player & Controls
   "player.backToLibrary": "Back to library",
+  "player.hideControls": "Hide controls (H)",
   "player.subtitleAppearance": "Subtitle appearance",
   "player.togglePlaylist": "Toggle playlist",
   "player.preparingStream": "Preparing stream…",
@@ -293,6 +295,13 @@ export const en = {
   "error.deviceCodeExpired": "Device code expired. Please try again.",
   "error.deviceCodeDenied": "Sign-in was denied.",
   "error.unknown": "Something went wrong. Please try again.",
+
+  // Mobile-First Additions
+  "login.openBrowserAndSignIn": "Copy Code & Open Browser",
+  "login.autoCopiedHint":
+    "Code copied automatically. Paste it on the Microsoft page to finish sign-in.",
+  "mobile.sortTitle": "Sort by",
+  "mobile.actionsTitle": "Video Actions",
 } as const;
 
 export type TranslationKey = keyof typeof en;

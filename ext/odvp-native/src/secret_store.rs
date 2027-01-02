@@ -25,22 +25,30 @@ impl SecretStore {
         {
             win::protect_str(&plaintext)
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "android")]
+        {
+            android::protect_str(&plaintext)
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "android")))]
         {
             let _ = plaintext;
             None
         }
     }
 
-    /// Decodes standard Base64 `ciphertext`, decrypts it with Windows DPAPI,
-    /// and returns the UTF-8 plaintext. Returns `None` on corrupt input, wrong
-    /// Windows account/machine, or non-Windows targets.
+    /// Decodes standard Base64 `ciphertext`, decrypts it with Windows DPAPI or
+    /// Android Keystore AES-GCM, and returns the UTF-8 plaintext. Returns `None`
+    /// on corrupt input, wrong user/device, or unsupported targets.
     pub fn unprotect(ciphertext: String) -> Option<String> {
         #[cfg(target_os = "windows")]
         {
             win::unprotect_str(&ciphertext)
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "android")]
+        {
+            android::unprotect_str(&ciphertext)
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "android")))]
         {
             let _ = ciphertext;
             None
@@ -256,6 +264,227 @@ mod win {
             }
         };
         String::from_utf8(plain_bytes).ok()
+    }
+}
+
+#[cfg(target_os = "android")]
+mod android {
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
+    use jni::JNIEnv;
+    use jni::JavaVM;
+    use jni::objects::{JByteArray, JObject, JValue};
+
+    const KEYSTORE_PROVIDER: &str = "AndroidKeyStore";
+    const KEY_ALIAS: &str = "com.odvp.player.token_key";
+    const CIPHER_TRANSFORMATION: &str = "AES/GCM/NoPadding";
+    const GCM_IV_LEN: usize = 12;
+    const GCM_TAG_BITS: i32 = 128;
+    const ENCRYPT_MODE: i32 = 1;
+    const DECRYPT_MODE: i32 = 2;
+    const PURPOSE_ENCRYPT_DECRYPT: i32 = 3; // PURPOSE_ENCRYPT (1) | PURPOSE_DECRYPT (2)
+
+    fn with_jni<R>(f: impl FnOnce(&mut JNIEnv<'_>) -> jni::errors::Result<R>) -> Option<R> {
+        let vm_ptr = ndk_context::android_context().vm();
+        if vm_ptr.is_null() {
+            return None;
+        }
+        // SAFETY: NSH initializes ndk_context once with a live JavaVM pointer.
+        let vm = unsafe { JavaVM::from_raw(vm_ptr.cast()) }.ok()?;
+        let mut env = vm.attach_current_thread().ok()?;
+        let res = env.with_local_frame(32, f);
+        if res.is_err() {
+            let _ = env.exception_clear();
+        }
+        res.ok()
+    }
+
+    fn get_or_create_key<'local>(env: &mut JNIEnv<'local>) -> jni::errors::Result<JObject<'local>> {
+        let provider = env.new_string(KEYSTORE_PROVIDER)?;
+        let alias = env.new_string(KEY_ALIAS)?;
+
+        let ks = env
+            .call_static_method(
+                "java/security/KeyStore",
+                "getInstance",
+                "(Ljava/lang/String;)Ljava/security/KeyStore;",
+                &[JValue::Object(&provider)],
+            )?
+            .l()?;
+        env.call_method(
+            &ks,
+            "load",
+            "(Ljava/security/KeyStore$LoadStoreParameter;)V",
+            &[JValue::Object(&JObject::null())],
+        )?;
+
+        let existing = env
+            .call_method(
+                &ks,
+                "getKey",
+                "(Ljava/lang/String;[C)Ljava/security/Key;",
+                &[JValue::Object(&alias), JValue::Object(&JObject::null())],
+            )?
+            .l()?;
+        if !existing.is_null() {
+            return Ok(existing);
+        }
+
+        // Generate a hardware-backed AES-256-GCM key inside AndroidKeyStore.
+        let alg = env.new_string("AES")?;
+        let kg = env
+            .call_static_method(
+                "javax/crypto/KeyGenerator",
+                "getInstance",
+                "(Ljava/lang/String;Ljava/lang/String;)Ljavax/crypto/KeyGenerator;",
+                &[JValue::Object(&alg), JValue::Object(&provider)],
+            )?
+            .l()?;
+
+        let builder = env.new_object(
+            "android/security/keystore/KeyGenParameterSpec$Builder",
+            "(Ljava/lang/String;I)V",
+            &[JValue::Object(&alias), JValue::Int(PURPOSE_ENCRYPT_DECRYPT)],
+        )?;
+
+        let block_modes = env.new_object_array(1, "java/lang/String", JObject::null())?;
+        let gcm_str = env.new_string("GCM")?;
+        env.set_object_array_element(&block_modes, 0, &gcm_str)?;
+        let builder = env
+            .call_method(
+                &builder,
+                "setBlockModes",
+                "([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;",
+                &[JValue::Object(&block_modes)],
+            )?
+            .l()?;
+
+        let paddings = env.new_object_array(1, "java/lang/String", JObject::null())?;
+        let no_pad = env.new_string("NoPadding")?;
+        env.set_object_array_element(&paddings, 0, &no_pad)?;
+        let builder = env
+            .call_method(
+                &builder,
+                "setEncryptionPaddings",
+                "([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;",
+                &[JValue::Object(&paddings)],
+            )?
+            .l()?;
+
+        let builder = env
+            .call_method(
+                &builder,
+                "setKeySize",
+                "(I)Landroid/security/keystore/KeyGenParameterSpec$Builder;",
+                &[JValue::Int(256)],
+            )?
+            .l()?;
+
+        let spec = env
+            .call_method(
+                &builder,
+                "build",
+                "()Landroid/security/keystore/KeyGenParameterSpec;",
+                &[],
+            )?
+            .l()?;
+
+        env.call_method(
+            &kg,
+            "init",
+            "(Ljava/security/spec/AlgorithmParameterSpec;)V",
+            &[JValue::Object(&spec)],
+        )?;
+
+        env.call_method(&kg, "generateKey", "()Ljavax/crypto/SecretKey;", &[])?
+            .l()
+    }
+
+    pub(crate) fn protect_str(plaintext: &str) -> Option<String> {
+        with_jni(|env| {
+            let key = get_or_create_key(env)?;
+            let transform = env.new_string(CIPHER_TRANSFORMATION)?;
+            let cipher = env
+                .call_static_method(
+                    "javax/crypto/Cipher",
+                    "getInstance",
+                    "(Ljava/lang/String;)Ljavax/crypto/Cipher;",
+                    &[JValue::Object(&transform)],
+                )?
+                .l()?;
+            env.call_method(
+                &cipher,
+                "init",
+                "(ILjava/security/Key;)V",
+                &[JValue::Int(ENCRYPT_MODE), JValue::Object(&key)],
+            )?;
+
+            let input_arr = env.byte_array_from_slice(plaintext.as_bytes())?;
+            let cipher_arr = env
+                .call_method(&cipher, "doFinal", "([B)[B", &[JValue::Object(&input_arr)])?
+                .l()?;
+            let iv_arr = env.call_method(&cipher, "getIV", "()[B", &[])?.l()?;
+
+            let iv = env.convert_byte_array(JByteArray::from(iv_arr))?;
+            let encrypted = env.convert_byte_array(JByteArray::from(cipher_arr))?;
+            if iv.len() != GCM_IV_LEN {
+                return Ok(None);
+            }
+            let mut blob = Vec::with_capacity(iv.len() + encrypted.len());
+            blob.extend_from_slice(&iv);
+            blob.extend_from_slice(&encrypted);
+            Ok(Some(STANDARD.encode(blob)))
+        })
+        .flatten()
+    }
+
+    pub(crate) fn unprotect_str(ciphertext: &str) -> Option<String> {
+        if ciphertext.is_empty() {
+            return None;
+        }
+        let decoded = STANDARD.decode(ciphertext.trim()).ok()?;
+        if decoded.len() <= GCM_IV_LEN {
+            return None;
+        }
+        let (iv_bytes, cipher_bytes) = decoded.split_at(GCM_IV_LEN);
+
+        with_jni(|env| {
+            let key = get_or_create_key(env)?;
+            let transform = env.new_string(CIPHER_TRANSFORMATION)?;
+            let cipher = env
+                .call_static_method(
+                    "javax/crypto/Cipher",
+                    "getInstance",
+                    "(Ljava/lang/String;)Ljavax/crypto/Cipher;",
+                    &[JValue::Object(&transform)],
+                )?
+                .l()?;
+
+            let iv_arr = env.byte_array_from_slice(iv_bytes)?;
+            let gcm_spec = env.new_object(
+                "javax/crypto/spec/GCMParameterSpec",
+                "(I[B)V",
+                &[JValue::Int(GCM_TAG_BITS), JValue::Object(&iv_arr)],
+            )?;
+            env.call_method(
+                &cipher,
+                "init",
+                "(ILjava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V",
+                &[
+                    JValue::Int(DECRYPT_MODE),
+                    JValue::Object(&key),
+                    JValue::Object(&gcm_spec),
+                ],
+            )?;
+
+            let input_arr = env.byte_array_from_slice(cipher_bytes)?;
+            let plain_arr = env
+                .call_method(&cipher, "doFinal", "([B)[B", &[JValue::Object(&input_arr)])?
+                .l()?;
+            let plain_bytes = env.convert_byte_array(JByteArray::from(plain_arr))?;
+            Ok(String::from_utf8(plain_bytes).ok())
+        })
+        .flatten()
     }
 }
 

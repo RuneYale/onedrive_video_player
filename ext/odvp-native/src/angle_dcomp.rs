@@ -682,7 +682,10 @@ mod tests {
 
         let mpv_lib = MpvLib::load(&mpv_path).expect("load libmpv");
         let mpv = MpvClient::create(mpv_lib).expect("create mpv");
+        mpv.request_log_messages("warn");
         mpv.set_option_string("vo", "libmpv").unwrap();
+        mpv.set_option_string("hwdec", "auto-copy").unwrap();
+        mpv.set_option_string("gpu-hwdec-interop", "no").unwrap();
         mpv.set_option_string("idle", "yes").unwrap();
         let _ = mpv.set_option_string("osc", "no");
         mpv.set_option_string("config", "no").unwrap();
@@ -691,6 +694,34 @@ mod tests {
         let render_ctx = pipeline
             .create_mpv_render_context(&mpv)
             .expect("create mpv render context");
+
+        // Drain mpv log messages and verify no dxva2-egl surface probe error occurred.
+        while let Some(ev) = mpv.wait_event(0.0) {
+            if ev.event_id == crate::mpv_ffi::MPV_EVENT_NONE {
+                break;
+            }
+            if ev.event_id == crate::mpv_ffi::MPV_EVENT_LOG_MESSAGE && !ev.data.is_null() {
+                let msg = unsafe { *(ev.data as *const crate::mpv_ffi::MpvEventLogMessage) };
+                let prefix = if msg.prefix.is_null() {
+                    ""
+                } else {
+                    unsafe { std::ffi::CStr::from_ptr(msg.prefix) }
+                        .to_str()
+                        .unwrap_or("")
+                };
+                let text = if msg.text.is_null() {
+                    ""
+                } else {
+                    unsafe { std::ffi::CStr::from_ptr(msg.text) }
+                        .to_str()
+                        .unwrap_or("")
+                };
+                assert!(
+                    !prefix.contains("dxva2-egl"),
+                    "unexpected dxva2-egl interop log when gpu-hwdec-interop=no: [{prefix}] {text}"
+                );
+            }
+        }
 
         pipeline.resize(640, 360).expect("resize pipeline");
         assert_eq!(pipeline.size(), (640, 360));

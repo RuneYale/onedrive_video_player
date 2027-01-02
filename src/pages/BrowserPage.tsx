@@ -5,19 +5,12 @@
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
-import {
-  Scroll,
-  Text,
-  View,
-  computed,
-  keymap,
-  signal,
-  windowSize,
-} from "nsh";
+import { Scroll, Text, View, computed, keymap, signal } from "nsh";
 import type { ContextMenuEvent, InputRef } from "nsh";
 import { Input } from "nsh/base";
-import { Menu, focusedWindow } from "nsh/desktop";
+import { Menu } from "nsh/desktop";
 import type { MenuItem } from "nsh/desktop";
+import { isDesktopPlatform, isDesktopPlayerWindowFocused } from "../utils/platform";
 import { localizeAppError, t } from "../i18n";
 import { isVideoFile, sortDriveItems } from "../models/drive";
 import type { DriveFolder, DriveItem, SortField, ViewMode } from "../models/drive";
@@ -26,19 +19,29 @@ import { desktopUiStore } from "../stores/desktopUiStore";
 import { driveStore } from "../stores/driveStore";
 import { folderStore } from "../stores/folderStore";
 import { playbackStore } from "../stores/playbackStore";
-import { SHair, SRadii, SSize, SSpace, palette } from "../theme/smartisan";
-import { BrowserListTable, VideoGridCard } from "../components/BrowserViews";
+import { SSpace } from "../theme/smartisan";
+import { GRadii, liquidGlassStyle, tonal } from "../theme/liquidGlass";
 import {
-  SIconButton,
-  SSegmentedControl,
-  SStateView,
-  toastStore,
-} from "../components/SControls";
+  BrowserListTable,
+  FolderGridCard,
+  VideoGridCard,
+} from "../components/BrowserViews";
+import {
+  ConnectedSegmentGroup,
+  GlassIconPill,
+  LiquidGlassPane,
+} from "../components/LiquidGlass";
+import { SStateView, toastStore } from "../components/SControls";
 import { SGlyph } from "../components/SGlyph";
+import { contentWidth } from "../components/SLayout";
 
-const VIEW_MODE_OPTIONS: readonly { value: ViewMode; icon: "grid" | "list" }[] = [
-  { value: "grid", icon: "grid" },
-  { value: "list", icon: "list" },
+const VIEW_MODE_OPTIONS: readonly {
+  value: ViewMode;
+  label: string;
+  icon: "grid" | "list";
+}[] = [
+  { value: "grid", label: "", icon: "grid" },
+  { value: "list", label: "", icon: "list" },
 ];
 
 const getSortOptions = (): readonly { value: SortField; label: string }[] => [
@@ -63,35 +66,37 @@ export function BrowserPage(props: BrowserPageProps) {
   const query = signal("");
   let searchRef: InputRef | null = null;
 
-  keymap.bind(
-    "mod+f",
-    () => {
-      if (
-        props.active === false ||
-        props.modalOpen ||
-        (focusedWindow()?.id ?? "").startsWith("player")
-      )
-        return;
-      searchRef?.focus();
-    },
-    { when: "always" },
-  );
-  keymap.bind(
-    "escape",
-    () => {
-      if (
-        props.active === false ||
-        props.modalOpen ||
-        (focusedWindow()?.id ?? "").startsWith("player")
-      )
-        return;
-      if (query().length > 0) {
-        query.set("");
-        searchRef?.blur();
-      }
-    },
-    { when: "always" },
-  );
+  if (isDesktopPlatform()) {
+    keymap.bind(
+      "mod+f",
+      () => {
+        if (
+          props.active === false ||
+          props.modalOpen ||
+          isDesktopPlayerWindowFocused()
+        )
+          return;
+        searchRef?.focus();
+      },
+      { when: "always" },
+    );
+    keymap.bind(
+      "escape",
+      () => {
+        if (
+          props.active === false ||
+          props.modalOpen ||
+          isDesktopPlayerWindowFocused()
+        )
+          return;
+        if (query().length > 0) {
+          query.set("");
+          searchRef?.blur();
+        }
+      },
+      { when: "always" },
+    );
+  }
 
   const breadcrumbs = computed<DriveFolder[]>(() =>
     driveStore.stack().map((snap) => snap.folder),
@@ -123,9 +128,20 @@ export function BrowserPage(props: BrowserPageProps) {
     visibleItems().filter((item) => !item.isFolder && isVideoFile(item.name)),
   );
 
+  const folderItems = computed<DriveItem[]>(() =>
+    visibleItems().filter((item) => item.isFolder),
+  );
+
+  const folderColumns = computed<number>(() => {
+    const avail = contentWidth() - 48;
+    if (avail < 460) return 1;
+    return Math.max(2, Math.min(5, Math.floor((avail + 12) / 236)));
+  });
+
   const gridColumns = computed<number>(() => {
-    const sidebarW = desktopUiStore.sidebarCollapsed() ? 68 : 228;
-    const avail = Math.max(420, windowSize().width - sidebarW - 44);
+    const avail = contentWidth() - 44;
+    if (avail < 360) return 1;
+    if (avail < 600) return 2;
     return Math.max(2, Math.min(6, Math.floor((avail + 14) / 234)));
   });
 
@@ -240,134 +256,226 @@ export function BrowserPage(props: BrowserPageProps) {
       );
     }
 
+    const folders = folderItems();
+    const videos = videoPlaylist();
+
     return (
-      <Scroll style={{ flex: 1 }} contentStyle={{ padding: SSpace.md }}>
-        <View
-          style={{
-            display: "grid",
-            gridTemplateColumns: `repeat(${gridColumns()}, minmax(0, 1fr))`,
-            gap: SSpace.sm,
-          }}
-        >
-          <Each of={items} key={(item) => item.id}>
-            {(item) => (
-              <VideoGridCard
-                item={item()}
-                subtitleCount={subtitleCounts()[item().id] ?? 0}
-                onPress={() => handleOpenItem(item(), false)}
-                onContextMenu={(e) => showVideoContextMenu(item(), e)}
-              />
-            )}
-          </Each>
-        </View>
+      <Scroll
+        style={{ flex: 1 }}
+        contentStyle={{
+          paddingHorizontal: SSpace.md,
+          paddingTop: 72,
+          paddingBottom: SSpace.lg,
+          gap: 20,
+        }}
+      >
+        <If when={folders.length > 0}>
+          <View style={{ gap: 10 }}>
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: "600",
+                letterSpacing: 0.4,
+                color: tonal().muted,
+                userSelect: "none",
+              }}
+            >
+              {t("common.folder")} · {folders.length}
+            </Text>
+            <View
+              style={{
+                display: "grid",
+                gridTemplateColumns: `repeat(${folderColumns()}, minmax(0, 1fr))`,
+                gap: 10,
+              }}
+            >
+              <Each of={folders} key={(item) => item.id}>
+                {(item) => (
+                  <FolderGridCard
+                    item={item()}
+                    onPress={() => handleOpenItem(item(), false)}
+                  />
+                )}
+              </Each>
+            </View>
+          </View>
+        </If>
+
+        <If when={videos.length > 0}>
+          <View style={{ gap: 10 }}>
+            <If when={folders.length > 0}>
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: "600",
+                  letterSpacing: 0.4,
+                  color: tonal().muted,
+                  userSelect: "none",
+                }}
+              >
+                {t("common.video")} · {videos.length}
+              </Text>
+            </If>
+            <View
+              style={{
+                display: "grid",
+                gridTemplateColumns: `repeat(${gridColumns()}, minmax(0, 1fr))`,
+                gap: SSpace.sm,
+              }}
+            >
+              <Each of={videos} key={(item) => item.id}>
+                {(item) => (
+                  <VideoGridCard
+                    item={item()}
+                    subtitleCount={subtitleCounts()[item().id] ?? 0}
+                    onPress={() => handleOpenItem(item(), false)}
+                    onContextMenu={(e) => showVideoContextMenu(item(), e)}
+                  />
+                )}
+              </Each>
+            </View>
+          </View>
+        </If>
       </Scroll>
     );
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: palette().page, minWidth: 0 }}>
-      {/* Unified 48px Top Toolbar */}
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: tonal().page,
+        minWidth: 0,
+        position: "relative",
+      }}
+    >
+      {/* Floating Native Liquid Glass Toolbar over scrolling media */}
       <View
         style={{
+          position: "absolute",
+          top: 10,
+          left: SSpace.md,
+          right: SSpace.md,
+          zIndex: 20,
           flexDirection: "row",
           alignItems: "center",
-          gap: SSpace.xs,
-          height: SSize.toolbar,
-          flexShrink: 0,
-          paddingHorizontal: SSpace.md,
-          backgroundColor: palette().appBar,
-          borderBottomWidth: SHair.thin,
-          borderBottomColor: palette().border,
+          gap: 10,
+          pointerEvents: "box-none",
         }}
       >
-        <SIconButton
-          icon="arrowLeft"
-          label={t("common.back")}
-          size={30}
-          disabled={!driveStore.canGoBack()}
-          onPress={() => void driveStore.goBack()}
-        />
-
-        <Scroll
-          horizontal
-          scrollbar={false}
-          style={{ flex: 1, minWidth: 80, height: 30 }}
-          contentStyle={{
-            flexDirection: "row",
-            alignItems: "center",
-            height: 30,
-            gap: 4,
-          }}
-        >
-          <Each of={breadcrumbs()} key={(b) => b.id}>
-            {(crumb, idx) => {
-              const isLast = () => idx() === breadcrumbs().length - 1;
-              return (
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  <If when={idx() > 0}>
-                    <SGlyph name="caretRight" size={11} color={palette().chevron} />
-                  </If>
-                  <View
-                    role={isLast() ? undefined : "button"}
-                    accessibilityLabel={
-                      isLast()
-                        ? undefined
-                        : crumb().id === "root"
-                          ? t("common.oneDrive")
-                          : crumb().name
-                    }
-                    onPress={
-                      isLast()
-                        ? undefined
-                        : () => {
-                            query.set("");
-                            void driveStore.jumpTo(idx());
-                          }
-                    }
-                    style={{
-                      paddingHorizontal: 8,
-                      paddingVertical: 4,
-                      borderRadius: SRadii.xs,
-                      backgroundColor: isLast() ? palette().page : "transparent",
-                      cursor: isLast() ? "default" : "pointer",
-                    }}
-                    hoverStyle={isLast() ? undefined : { backgroundColor: palette().cardPressed }}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 13,
-                        fontWeight: isLast() ? "600" : "500",
-                        color: isLast() ? palette().title : palette().subtitle,
-                        userSelect: "none",
-                      }}
-                    >
-                      {crumb().id === "root" ? t("common.oneDrive") : crumb().name}
-                    </Text>
-                  </View>
-                </View>
-              );
-            }}
-          </Each>
-        </Scroll>
-
-        {/* Inline Search */}
-        <View
+        <LiquidGlassPane
+          variant="pill"
           style={{
-            width: 190,
-            minWidth: 110,
-            flexShrink: 1,
-            height: 30,
+            flex: 1,
+            minWidth: 160,
+            height: 44,
             flexDirection: "row",
             alignItems: "center",
             gap: 6,
-            paddingHorizontal: 9,
-            borderRadius: SRadii.sm,
-            backgroundColor: palette().page,
-            borderWidth: SHair.base,
-            borderColor: palette().border,
+            paddingHorizontal: 8,
           }}
         >
-          <SGlyph name="search" size={13} color={palette().icon} />
+          <GlassIconPill
+            icon="arrowLeft"
+            label={t("common.back")}
+            size={32}
+            disabled={!driveStore.canGoBack()}
+            onPress={() => void driveStore.goBack()}
+          />
+          <View
+            style={{
+              flex: 1,
+              minWidth: 0,
+              height: 32,
+              flexDirection: "row",
+              flexWrap: "nowrap",
+              alignItems: "center",
+              gap: 6,
+              overflow: "hidden",
+              paddingRight: 8,
+            }}
+          >
+            <Each of={breadcrumbs()} key={(crumb) => crumb.id}>
+              {(crumb, idx) => {
+                const isLast = () => idx() === breadcrumbs().length - 1;
+                const label = () =>
+                  crumb().id === "root" ? t("common.oneDrive") : crumb().name;
+                return (
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 6,
+                      minWidth: 0,
+                      flexShrink: isLast() ? 1 : 0,
+                    }}
+                  >
+                    <If when={idx() > 0}>
+                      <SGlyph
+                        name="caretRight"
+                        size={11}
+                        color={tonal().muted}
+                      />
+                    </If>
+                    <View
+                      role="button"
+                      accessibilityLabel={label()}
+                      onPress={() => {
+                        if (isLast()) return;
+                        query.set("");
+                        void driveStore.jumpTo(idx());
+                      }}
+                      style={{
+                        minWidth: 0,
+                        flexShrink: isLast() ? 1 : 0,
+                        paddingHorizontal: isLast() ? 2 : 6,
+                        paddingVertical: 4,
+                        borderRadius: GRadii.xs,
+                        cursor: isLast() ? "default" : "pointer",
+                      }}
+                      hoverStyle={
+                        isLast() ? undefined : { backgroundColor: tonal().block }
+                      }
+                    >
+                      <Text
+                        style={{
+                          fontSize: 13,
+                          fontWeight: isLast() ? "600" : "500",
+                          color: isLast()
+                            ? tonal().onSurface
+                            : tonal().onSurfaceVariant,
+                          numberOfLines: 1,
+                          textOverflow: "ellipsis",
+                          userSelect: "none",
+                        }}
+                      >
+                        {label()}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              }}
+            </Each>
+          </View>
+        </LiquidGlassPane>
+
+        {/* Liquid Glass Search Capsule */}
+        <View
+          style={[
+            liquidGlassStyle({ variant: "pill", radius: GRadii.pill }),
+            {
+              width: 206,
+              minWidth: 120,
+              flexShrink: 1,
+              height: 44,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 7,
+              paddingHorizontal: 14,
+            },
+          ]}
+        >
+          <SGlyph name="search" size={14} color={tonal().onSurfaceVariant} />
           <Input
             ref={(node) => {
               searchRef = node;
@@ -377,11 +485,11 @@ export function BrowserPage(props: BrowserPageProps) {
             onChange={(e) => query.set(e.value)}
             style={{
               flex: 1,
-              height: 26,
-              fontSize: 12.5,
+              height: 28,
+              fontSize: 13,
               lineHeight: 16,
-              color: palette().title,
-              placeholderColor: palette().subtitleOther,
+              color: tonal().onSurface,
+              placeholderColor: tonal().muted,
               backgroundColor: "transparent",
               padding: 0,
             }}
@@ -393,52 +501,66 @@ export function BrowserPage(props: BrowserPageProps) {
               onPress={() => query.set("")}
               style={{ cursor: "pointer", padding: 2 }}
             >
-              <SGlyph name="close" size={11} color={palette().icon} />
+              <SGlyph name="close" size={12} color={tonal().onSurfaceVariant} />
             </View>
           </If>
         </View>
 
-        {/* Sort Controls (Grid mode only; List mode sorts via column headers) */}
-        <If when={desktopUiStore.viewMode() === "grid"}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <SSegmentedControl
+        <LiquidGlassPane
+          variant="pill"
+          style={{
+            height: 44,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 6,
+            paddingHorizontal: 6,
+            flexShrink: 0,
+          }}
+        >
+          <If when={desktopUiStore.viewMode() === "grid"}>
+            <ConnectedSegmentGroup
               compact
               options={getSortOptions()}
               value={desktopUiStore.sortField()}
               onChange={(field) => void desktopUiStore.setSort(field)}
             />
-            <SIconButton
+            <GlassIconPill
               icon={
                 desktopUiStore.sortAscending() ? "sortAscending" : "sortDescending"
               }
               label={t("browser.toggleSortOrder")}
-              size={30}
+              size={32}
               onPress={() =>
                 void desktopUiStore.setSortAscending(!desktopUiStore.sortAscending())
               }
             />
-          </View>
-        </If>
-
-        {/* View Mode Switch */}
-        <SSegmentedControl
-          compact
-          options={VIEW_MODE_OPTIONS}
-          value={desktopUiStore.viewMode()}
-          onChange={(mode) => void desktopUiStore.setViewMode(mode)}
-        />
-
-        <SIconButton
-          icon="refresh"
-          label={t("browser.refreshFolder")}
-          size={30}
-          spin={driveStore.loading()}
-          onPress={() => void driveStore.refresh()}
-        />
+          </If>
+          <ConnectedSegmentGroup
+            compact
+            options={VIEW_MODE_OPTIONS}
+            value={desktopUiStore.viewMode()}
+            onChange={(mode) => void desktopUiStore.setViewMode(mode)}
+          />
+          <GlassIconPill
+            icon="refresh"
+            label={t("browser.refreshFolder")}
+            size={32}
+            spin={driveStore.loading()}
+            onPress={() => void driveStore.refresh()}
+          />
+        </LiquidGlassPane>
       </View>
 
       {/* Main Content */}
-      {renderContent()}
+      <View
+        style={{
+          flex: 1,
+          minHeight: 0,
+          paddingTop: desktopUiStore.viewMode() !== "grid" ? 58 : 0,
+        }}
+      >
+        {renderContent()}
+      </View>
     </View>
   );
 }

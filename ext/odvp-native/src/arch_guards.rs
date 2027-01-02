@@ -99,6 +99,9 @@ fn guard_all_storage_mutations_route_through_storage_adapter() {
             if line.contains("Storage.setItem") || line.contains("Storage.removeItem") {
                 violations.push(format!("{rel}:{}", idx + 1));
             }
+            if line.contains("restoreBounds={") && !line.contains("restoreBounds={false}") {
+                violations.push(format!("{rel}:{} (restoreBounds writes to NSH storage.json)", idx + 1));
+            }
         }
     }
     assert!(

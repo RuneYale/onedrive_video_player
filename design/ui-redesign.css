@@ -1,0 +1,583 @@
+/**
+ * [INPUT]: depends on FlClash HCT tonal tokens, Liquid Glass classes (.lg-pill, .lg-menu, .lg-lens), .fc-segs, and .fc-switch from tokens.css
+ * [OUTPUT]: provides FlClash tonal Settings/Subtitle Studio, Liquid Glass Cinema Player OSD, Mobile Phone with Floating Liquid Glass NavigationDock & Lifted Lens, and Liquid Glass Dialogs/Sheets
+ * [POS]: settings, cinema OSD, and mobile FlClash Liquid Glass stylesheet in design/, loaded after desktop.css
+ * [PROTOCOL]: Update this header on change, then check GEMINI.md
+ */
+
+/* ==========================================================================
+   1. FLCLASH TONAL SETTINGS & LIVE SUBTITLE STUDIO (Page -> Card -> Block)
+   ========================================================================== */
+
+.settings-sheet {
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+/* FlClash Large 28px Tonal Card Container */
+.fc-group-card {
+  border-radius: 28px;
+  background: var(--card);
+  padding: 18px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fc-group-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--on-surface);
+  padding: 0 4px 2px;
+}
+
+/* FlClash Nested --block Rows inside --card (No divider hairlines!) */
+.fc-block-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fc-block-row {
+  min-height: 60px;
+  padding: 12px 16px;
+  border-radius: 18px;
+  background: var(--block);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.setting-info {
+  flex: 1;
+  min-width: 140px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.setting-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--on-surface);
+  white-space: nowrap;
+}
+
+.setting-desc {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--on-surface-variant);
+}
+
+/* FlClash Pill Action Buttons */
+.btn {
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 19px;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  transition: border-radius 320ms var(--spring), transform 240ms var(--spring), background-color 160ms ease-out;
+}
+.btn:hover { transform: scale(1.03); }
+.btn:active { border-radius: 12px; transform: scale(0.96); }
+
+.btn-primary { background: var(--primary); color: var(--on-primary); }
+.btn-tonal { background: var(--primary-container); color: var(--on-primary-container); }
+.btn-block { background: var(--inset); color: var(--on-surface); }
+.btn-danger { background: var(--danger-container); color: var(--danger); }
+
+/* Subtitle Studio Split Grid */
+.sub-studio-grid {
+  display: grid;
+  grid-template-columns: minmax(290px, 360px) minmax(320px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .sub-studio-grid { grid-template-columns: 1fr; }
+}
+
+.sub-preview-box {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 20px;
+  overflow: hidden;
+  position: relative;
+  background: #0a0d14;
+}
+
+.sub-live-overlay {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.sub-live-text {
+  padding: 4px 12px;
+  border-radius: 10px;
+  text-align: center;
+  max-width: 94%;
+  line-height: 1.38;
+}
+
+.swatch-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.color-swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  transition: transform 200ms var(--spring), border-color 150ms ease-out;
+}
+.color-swatch.is-active {
+  border-color: var(--primary);
+  transform: scale(1.18);
+  box-shadow: 0 0 0 2px var(--card);
+}
+
+/* ==========================================================================
+   2. LIQUID GLASS CINEMA PLAYER (Desktop & Mobile Shared Glass OSD)
+   ========================================================================== */
+
+.cinema-stage {
+  flex: 1;
+  position: relative;
+  background: #06080d;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cinema-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+/* Floating Liquid Glass Bottom Control Capsule */
+.lg-player-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  width: min(760px, calc(100% - 44px));
+  padding: 14px 20px 15px;
+  border-radius: 28px;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  z-index: 25;
+}
+
+.seek-row { display: flex; align-items: center; gap: 12px; }
+.seek-time { font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, 0.86); min-width: 50px; }
+
+.seek-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  position: relative;
+  cursor: pointer;
+}
+
+.seek-buffered {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.seek-fill {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #7ab3ff, #c4d7ff);
+}
+
+/* Liquid Glass Lens Scrubber Thumb */
+.seek-thumb {
+  position: absolute;
+  top: 50%;
+  width: 20px;
+  height: 15px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(4px) saturate(200%);
+  box-shadow: inset 0 1px 1px #ffffff, 0 2px 8px rgba(0, 0, 0, 0.5);
+  transform: translate(-50%, -50%);
+  transition: transform 180ms var(--spring);
+}
+.seek-track:hover .seek-thumb { transform: translate(-50%, -50%) scale(1.22); }
+
+.dock-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dock-side { display: flex; align-items: center; gap: 6px; flex: 1; }
+.dock-side.is-right { justify-content: flex-end; }
+.dock-center { display: flex; align-items: center; gap: 12px; }
+
+.osd-btn {
+  height: 34px;
+  min-width: 34px;
+  padding: 0 12px;
+  border-radius: 17px;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 150ms ease-out, transform 220ms var(--spring);
+}
+.osd-btn:hover { background: rgba(255, 255, 255, 0.14); transform: scale(1.05); }
+.osd-btn.is-active {
+  background: rgba(173, 198, 255, 0.28);
+  box-shadow: inset 0 1px 0.6px rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+}
+
+.osd-play-main {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 240ms var(--spring);
+}
+.osd-play-main:hover { transform: scale(1.1); }
+.osd-play-main:active { transform: scale(0.94); }
+
+/* Liquid Glass Track Popover & Right Drawer */
+.player-popover {
+  position: absolute;
+  right: 58px;
+  bottom: 116px;
+  width: 312px;
+  padding: 14px;
+  border-radius: 24px;
+  color: #ffffff;
+  z-index: 28;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.track-group-label { font-size: 11px; font-weight: 600; color: rgba(255, 255, 255, 0.58); padding: 0 8px; }
+
+.track-opt {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.9);
+  text-align: left;
+  transition: background-color 140ms ease-out, transform 180ms var(--spring);
+}
+.track-opt:hover { background: rgba(255, 255, 255, 0.1); }
+.track-opt.is-selected {
+  background: rgba(173, 198, 255, 0.24);
+  box-shadow: inset 0 1px 0.6px rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.player-drawer {
+  position: absolute;
+  top: 64px;
+  right: 14px;
+  bottom: 16px;
+  width: 300px;
+  border-radius: 24px;
+  color: #ffffff;
+  z-index: 27;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ==========================================================================
+   3. MOBILE PHONE (FlClash Floating Liquid Glass AppBar, Docked Search & Lens Dock!)
+   ========================================================================== */
+
+.phone-frame {
+  width: 390px;
+  height: 774px;
+  border-radius: 50px;
+  padding: 12px;
+  background: #1b1d24;
+  box-shadow: 0 30px 72px rgba(0, 0, 0, 0.68), inset 0 0 0 2px rgba(255, 255, 255, 0.13);
+  flex-shrink: 0;
+  transition: width 260ms var(--ease-out), height 260ms var(--ease-out);
+}
+
+.phone-frame.is-landscape {
+  width: 824px;
+  max-width: 100%;
+  height: 393px;
+}
+
+.phone-screen {
+  width: 100%;
+  height: 100%;
+  border-radius: 38px;
+  background:
+    radial-gradient(circle at 80% 6%, color-mix(in srgb, var(--primary) 14%, transparent) 0%, transparent 42%),
+    var(--page);
+  color: var(--on-surface);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.m-statusbar {
+  position: relative;
+  z-index: 24;
+  height: 38px;
+  padding: 0 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.m-punch-hole {
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  background: #07080b;
+}
+
+/* Floating Mobile Top Bar over scrolling feed */
+.m-floating-top {
+  position: absolute;
+  top: 38px;
+  left: 16px;
+  right: 16px;
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+.m-floating-top > * { pointer-events: auto; }
+
+.m-title-pill {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 20px;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--on-surface);
+}
+
+/* Mobile Scroll Container: extends behind BOTH top floating glass & bottom floating Liquid Glass Dock! */
+.m-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 54px 16px 144px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.m-folder-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.m-folder-card {
+  height: 54px;
+  padding: 0 12px;
+  border-radius: 20px;
+  background: var(--card);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--on-surface);
+  text-align: left;
+}
+
+.m-video-list { display: flex; flex-direction: column; gap: 10px; }
+
+.m-video-card {
+  padding: 10px;
+  border-radius: 22px;
+  background: var(--card);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.m-thumb {
+  width: 122px;
+  height: 69px;
+  border-radius: 14px;
+  overflow: hidden;
+  position: relative;
+  flex-shrink: 0;
+  background: #0c0f16;
+}
+
+/* FlClash GooSurface Docked Search Pill + Floating NavigationDock (62px height, 31px pill radius!) */
+.m-bottom-float {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 14px;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.m-bottom-float > * { pointer-events: auto; }
+
+.m-docked-search {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.m-docked-search input {
+  flex: 1;
+  font-size: 13px;
+  color: var(--on-surface);
+  outline: none;
+}
+.m-docked-search input::placeholder { color: var(--on-surface-variant); }
+
+/* prism_ui/lib/navigation_dock.dart: 62dp height, 4dp inset, lifted clear Liquid Glass lens! */
+.fc-nav-dock {
+  position: relative;
+  height: 62px;
+  padding: 4px;
+  border-radius: 31px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: center;
+}
+
+.fc-dock-lens {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / 3);
+  border-radius: 27px;
+  pointer-events: none;
+  transition: transform 420ms var(--spring);
+}
+
+.fc-nav-dock.is-stretching .fc-dock-lens {
+  transform: translateX(calc(var(--dock-idx, 0) * 100%)) scaleX(1.1) scaleY(0.92);
+}
+
+.fc-dock-item {
+  position: relative;
+  z-index: 2;
+  height: 54px;
+  border-radius: 27px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--on-surface-variant);
+  transition: color 180ms ease-out, transform 240ms var(--spring);
+}
+.fc-dock-item:hover { transform: translateY(-1px); }
+.fc-dock-item.is-active {
+  color: var(--primary);
+  transform: scale(1.06);
+}
+
+/* Liquid Glass Alert / Modal & Bottom Sheet */
+.modal-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 10, 16, 0.44);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.modal-card {
+  width: 480px;
+  max-width: 100%;
+  border-radius: 28px;
+  padding: 20px;
+  color: var(--on-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.bottom-sheet-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(6, 8, 14, 0.42);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 12px;
+}
+
+.bottom-sheet {
+  border-radius: 30px;
+  padding: 12px 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

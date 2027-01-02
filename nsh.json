@@ -4,9 +4,11 @@
   "version": "2.0.0",
   "build": 1,
   "entry": "App.tsx",
+  "theme": "theme.json",
   "dependencies": {
     "odvp-native": {
       "path": "ext/odvp-native"
-    }
+    },
+    "ely-nsh-shadcn": "^0.3.0"
   }
 }

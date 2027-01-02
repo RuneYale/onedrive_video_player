@@ -13,8 +13,9 @@
 /ext/*/target/
 nsh.lock
 
-# Local Windows native video binaries (libmpv-2.dll, libEGL.dll, libGLESv2.dll)
+# Local native video binaries (Windows DLLs & Android libmpv.so)
 assets/native/windows/*.dll
+assets/native/android/**/*.so
 .deps-backup/
 
 # Legacy local build leftovers

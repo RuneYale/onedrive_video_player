@@ -123,6 +123,18 @@ export function createMpvCommands(getRef: () => NativeComponentRef | null) {
     setSubtitleStyle(style: SubtitleStyle): void {
       getRef()?.command("setSubtitleStyle", style);
     },
+    setOrientation(mode: "landscape" | "portrait" | "auto"): void {
+      getRef()?.command("setOrientation", { mode });
+    },
+    setBrightness(level: number): void {
+      getRef()?.command("setBrightness", { level });
+    },
+    setKeepScreenOn(enabled: boolean): void {
+      getRef()?.command("setKeepScreenOn", { enabled });
+    },
+    setImmersive(enabled: boolean): void {
+      getRef()?.command("setImmersive", { enabled });
+    },
     stop(): void {
       getRef()?.command("stop", {});
     },

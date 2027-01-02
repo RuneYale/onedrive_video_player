@@ -407,6 +407,10 @@ fn configure_mpv(mpv: &MpvClient) {
         // `auto-copy` decodes on GPU and copies safely into ANGLE GLES textures,
         // avoiding D3D11/GLES interop stalls on 10-bit HEVC / MKV streams.
         ("hwdec", "auto-copy"),
+        // Disable zero-copy EGL hwdec interop probing: we use `hwdec=auto-copy`,
+        // and probing `dxva2-egl` against our D3D11-imported ANGLE EGLDisplay logs
+        // `[mpv/libmpv_render/dxva2-egl]: Failed to create EGL surface`.
+        ("gpu-hwdec-interop", "no"),
         ("keep-open", "yes"),
         ("idle", "yes"),
         // Preserve ASS/SSA script styling, embedded container fonts, and MKV subtitle preroll.

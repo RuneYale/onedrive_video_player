@@ -22,11 +22,19 @@ pub(crate) const HEAD_PROBE_BYTES: usize = 256 * 1024;
 // ============================================================================
 
 pub(crate) fn build_http_agent(pool_per_host: usize) -> Agent {
+    // On Android, ureq's PlatformVerifier requires explicit Java-side initialization
+    // via rustls-platform-verifier; using WebPki avoids silent proxy fallback to
+    // single-connection direct mpv downloads.
+    #[cfg(target_os = "android")]
+    let root_certs = ureq::tls::RootCerts::WebPki;
+    #[cfg(not(target_os = "android"))]
+    let root_certs = ureq::tls::RootCerts::PlatformVerifier;
+
     let mut builder = Agent::config_builder()
         .http_status_as_error(false)
         .tls_config(
             ureq::tls::TlsConfig::builder()
-                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                .root_certs(root_certs)
                 .build(),
         )
         .max_redirects(10)

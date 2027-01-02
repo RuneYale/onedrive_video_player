@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on View, signal, computed, effect, cleanup from nsh; depends on currentWindow from nsh/desktop; depends on localizeAppError, t from ../i18n; depends on DriveItem, isVideoFile from ../models/drive; depends on isPlaybackFinished, PLAYBACK_MIN_SAVE_SECONDS from ../models/playback; depends on AudioChoice, MpvTrack, SubtitleChoiceGroups from ../models/subtitle; depends on graphService from ../services/graphService; depends on matchExternalSubtitles, buildSubtitleChoices, buildAudioChoices, SUBTITLE_AUTO_ID, audioChoiceId from ../services/subtitleService; depends on driveStore, playbackStore, subtitleStyleStore from ../stores/; depends on SGlyphName from ../theme/glyphs; depends on PLAYER_SURFACE from ../theme/smartisan; depends on DesktopTitleBar, SubtitleStyleDialog, toastStore from ../components/; depends on MpvVideoView, createMpvCommands, PlayerOverlays, PLAYBACK_RATES, bindPlayerShortcutsAndMediaSession, createPlayerSubtitleController, persistPlaybackProgress, prefetchEpisodeResources, updateMediaSessionMetadata from ../player/
+ * [INPUT]: depends on View, signal, computed, effect, cleanup from nsh; depends on currentWindow from nsh/desktop; depends on localizeAppError, t from ../i18n; depends on DriveItem, isVideoFile from ../models/drive; depends on isPlaybackFinished, PLAYBACK_MIN_SAVE_SECONDS from ../models/playback; depends on AudioChoice, MpvTrack, SubtitleChoiceGroups from ../models/subtitle; depends on graphService from ../services/graphService; depends on matchExternalSubtitles, buildSubtitleChoices, buildAudioChoices, SUBTITLE_AUTO_ID, audioChoiceId from ../services/subtitleService; depends on driveStore, playbackStore, subtitleStyleStore from ../stores/; depends on SGlyphName from ../theme/glyphs; depends on PLAYER_SURFACE from ../theme/smartisan; depends on bindWindowPlacement from ../utils/windowPlacement; depends on DesktopTitleBar, SubtitleStyleDialog, toastStore from ../components/; depends on MpvVideoView, createMpvCommands, PlayerOverlays, PLAYBACK_RATES, bindPlayerShortcutsAndMediaSession, createPlayerSubtitleController, persistPlaybackProgress, prefetchEpisodeResources, updateMediaSessionMetadata from ../player/
  * [OUTPUT]: exports PlayerPage complete desktop video playback screen and state machine
  * [POS]: active playback screen in src/pages/, mounted by App.tsx when a video is launched from DesktopShell
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -25,6 +25,7 @@ import { playbackStore } from "../stores/playbackStore";
 import { subtitleStyleStore } from "../stores/subtitleStyleStore";
 import type { SGlyphName } from "../theme/glyphs";
 import { PLAYER_SURFACE } from "../theme/smartisan";
+import { bindWindowPlacement } from "../utils/windowPlacement";
 import { DesktopTitleBar } from "../components/DesktopTitleBar";
 import { toastStore } from "../components/SControls";
 import { SubtitleStyleDialog } from "../components/SubtitleStyleStudio";
@@ -36,6 +37,7 @@ import {
   updateMediaSessionMetadata,
 } from "../player/playerStreamHelpers";
 import { createPlayerSubtitleController } from "../player/playerSubtitleController";
+import { createControlsAutoHide } from "../player/useControlsAutoHide";
 import { bindPlayerShortcutsAndMediaSession } from "../player/usePlayerShortcuts";
 
 const AUTO_HIDE_MS = 3000;
@@ -47,6 +49,7 @@ export interface PlayerPageProps {
   playlist: DriveItem[];
   allFolderItems: DriveItem[];
   startFromBeginning?: boolean;
+  persistPlacementKey?: string;
   onClose: () => void;
 }
 
@@ -56,6 +59,9 @@ export function PlayerPage(props: PlayerPageProps) {
     win = currentWindow();
   } catch {
     win = null;
+  }
+  if (props.persistPlacementKey) {
+    bindWindowPlacement(win, props.persistPlacementKey);
   }
 
   let mpvRef: NativeComponentRef | null = null;
@@ -90,7 +96,6 @@ export function PlayerPage(props: PlayerPageProps) {
   const selectedAudioId = signal<string>("");
 
   // Overlay & UI state
-  const controlsVisible = signal(true);
   const hoveringBar = signal(false);
   const scrubbing = signal(false);
   const playlistOpen = signal(false);
@@ -104,10 +109,8 @@ export function PlayerPage(props: PlayerPageProps) {
   let urlRetryCount = 0;
   let latestPosition = 0;
   let latestBuffered = 0;
-  let lastWakeAt = 0;
   let lastPrefetchedNextId: string | null = null;
   let lastPopoverClosedAt = 0;
-  let hideTimer: number | undefined;
   let hudTimer: number | undefined;
   let styleTimer: number | undefined;
   let singleClickTimer: number | undefined;
@@ -178,41 +181,31 @@ export function PlayerPage(props: PlayerPageProps) {
     subtitleStudioOpen() ||
     error() !== null;
 
-  function keepControlsAwake() {
-    if (position() !== latestPosition) position.set(latestPosition);
-    if (buffered() !== latestBuffered) buffered.set(latestBuffered);
-    if (!controlsVisible()) controlsVisible.set(true);
-    if (hideTimer !== undefined) {
-      clearTimeout(hideTimer);
-      hideTimer = undefined;
-    }
-    if (isControlsPinned()) return;
-    hideTimer = setTimeout(() => {
-      hideTimer = undefined;
-      if (!isControlsPinned()) controlsVisible.set(false);
-    }, AUTO_HIDE_MS);
-  }
-
-  function handleStageMouseMove() {
-    const now = Date.now();
-    if (controlsVisible() && now - lastWakeAt < 200) return;
-    lastWakeAt = now;
-    keepControlsAwake();
-  }
+  const autoHide = createControlsAutoHide({
+    autoHideMs: AUTO_HIDE_MS,
+    isPinned: isControlsPinned,
+    onWakeSync: () => {
+      if (position() !== latestPosition) position.set(latestPosition);
+      if (buffered() !== latestBuffered) buffered.set(latestBuffered);
+    },
+  });
+  const controlsVisible = autoHide.visible;
+  const keepControlsAwake = autoHide.wake;
+  const resetTransientControls = () => {
+    speedOpen.set(false);
+    tracksOpen.set(false);
+    hoveringBar.set(false);
+    scrubbing.set(false);
+  };
+  const hideControlsNow = () => autoHide.hideNow(resetTransientControls);
+  const toggleControlsVisibility = () => autoHide.toggle(resetTransientControls);
+  const handleStageMouseMove = autoHide.onMouseMove;
+  const handleStageMouseLeave = () =>
+    autoHide.onMouseLeave(() => hoveringBar.set(false));
 
   let playerAlive = true;
   cleanup(() => {
     playerAlive = false;
-  });
-
-  effect(() => {
-    const pinned = isControlsPinned();
-    // Defer controlsVisible signal write past the effect flush.
-    void Promise.resolve().then(() => {
-      if (!playerAlive) return;
-      void pinned;
-      keepControlsAwake();
-    });
   });
 
   // ==========================================================================
@@ -542,6 +535,7 @@ export function PlayerPage(props: PlayerPageProps) {
     onToggleMute: toggleMute,
     onToggleFullscreen: toggleFullscreen,
     onCycleSubtitle: () => subtitleController.cycleSubtitle(),
+    onToggleControls: toggleControlsVisibility,
     onStepRate: stepRate,
     onEscape: () => {
       if (subtitleStudioOpen()) {
@@ -569,7 +563,6 @@ export function PlayerPage(props: PlayerPageProps) {
   // Cleanup timers and save final progress on unmount
   cleanup(() => {
     clearInterval(saveInterval);
-    if (hideTimer !== undefined) clearTimeout(hideTimer);
     if (hudTimer !== undefined) clearTimeout(hudTimer);
     if (styleTimer !== undefined) clearTimeout(styleTimer);
     if (singleClickTimer !== undefined) clearTimeout(singleClickTimer);
@@ -636,6 +629,7 @@ export function PlayerPage(props: PlayerPageProps) {
       {/* Video Stage + Interactive Surface + Overlays */}
       <View
         onMouseMove={handleStageMouseMove}
+        onMouseLeave={handleStageMouseLeave}
         style={{
           flex: 1,
           position: "relative",
@@ -809,6 +803,7 @@ export function PlayerPage(props: PlayerPageProps) {
           onTogglePlaylist={() => playlistOpen.update((v) => !v)}
           onSelectPlaylistItem={switchEpisode}
           onOpenSubtitleStyle={() => subtitleStudioOpen.set(true)}
+          onHideControls={hideControlsNow}
         />
       </View>
 

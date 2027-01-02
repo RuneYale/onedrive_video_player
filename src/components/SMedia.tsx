@@ -11,19 +11,15 @@ import type { SGlyphName } from "../theme/glyphs";
 import {
   MEDIA_OVERLAY,
   PLAYER_SURFACE,
-  SHair,
-  SRadii,
   SSpace,
   SType,
   palette,
 } from "../theme/smartisan";
+import { GRadii, SPRING_SNAPPY, tonal } from "../theme/liquidGlass";
 import { SGlyph } from "./SGlyph";
 
 // ============================================================================
-// Card Shell
-// ----------------------------------------------------------------------------
-// Hover lifts the card with a deeper shadow and a darker hairline. It does
-// not paint the accent: a grid of blue outlines breaks "one accent per screen".
+// Card Shell (Borderless FlClash Tonal Card with Spring Hover Lift)
 // ============================================================================
 
 export interface SMediaCardProps {
@@ -45,19 +41,24 @@ export function SMediaCard(props: SMediaCardProps) {
       onMouseEnter={props.onMouseEnter}
       onMouseLeave={props.onMouseLeave}
       style={{
-        backgroundColor: palette().card,
-        borderRadius: SRadii.lg,
-        borderWidth: SHair.thin,
-        borderColor: palette().border,
-        boxShadow: palette().cardShadow,
+        backgroundColor: tonal().card,
+        borderRadius: GRadii.lg,
+        borderCurve: "continuous",
         overflow: "hidden",
         cursor: "pointer",
+        boxShadow: palette().cardShadow,
+        transitionProperty: "transform, background-color, box-shadow",
+        transitionTimingFunction: SPRING_SNAPPY,
       }}
       hoverStyle={{
-        borderColor: palette().cardHoverBorder,
+        backgroundColor: tonal().block,
         boxShadow: palette().cardShadowHover,
+        transform: "translateY(-2px)",
       }}
-      activeStyle={{ backgroundColor: palette().cardPressed }}
+      activeStyle={{
+        backgroundColor: tonal().inset,
+        transform: "scale(0.985)",
+      }}
     >
       {props.children}
     </View>
@@ -121,15 +122,14 @@ export function SMediaStage(props: SMediaStageProps) {
           style={{
             width: 48,
             height: 48,
-            borderRadius: 24,
-            backgroundColor: palette().card,
-            borderWidth: SHair.thin,
-            borderColor: palette().border,
+            borderRadius: 16,
+            borderCurve: "continuous",
+            backgroundColor: tonal().primaryContainer,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <SGlyph name="folder" size={22} color={palette().icon} />
+          <SGlyph name="folder" size={22} color={tonal().onPrimaryContainer} />
         </View>
       </If>
       {props.children}
@@ -169,12 +169,15 @@ export function SMediaBadge(props: SMediaBadgeProps) {
         flexDirection: "row",
         alignItems: "center",
         gap: SSpace.xxs,
-        paddingHorizontal: SSpace.xs,
-        paddingVertical: 2,
-        borderRadius: SRadii.xs,
-        backgroundColor: MEDIA_OVERLAY.badge,
-        borderWidth: SHair.thin,
-        borderColor: MEDIA_OVERLAY.badgeBorder,
+        paddingHorizontal: 7,
+        paddingVertical: 3,
+        borderRadius: GRadii.pill,
+        borderCurve: "continuous",
+        glassEffect: "clear",
+        glassTintColor: "rgba(14, 16, 22, 0.56)",
+        backdropFilter: "blur(10px) saturate(160%)",
+        backgroundColor: "rgba(14, 16, 22, 0.56)",
+        boxShadow: "inset 0 0.8px 0.4px rgba(255, 255, 255, 0.28)",
       }}
     >
       <If when={props.icon}>

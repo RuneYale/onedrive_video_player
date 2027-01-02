@@ -482,6 +482,20 @@ impl MpvClient {
         self.check(&format!("mpv_set_property({name})"), code)
     }
 
+    pub(crate) fn set_property_i64(&self, name: &str, mut value: i64) -> Result<(), String> {
+        let c_name =
+            CString::new(name).map_err(|e| format!("Invalid property name `{name}`: {e}"))?;
+        let code = unsafe {
+            (self.lib.mpv_set_property)(
+                self.handle,
+                c_name.as_ptr(),
+                MPV_FORMAT_INT64,
+                (&mut value as *mut i64).cast(),
+            )
+        };
+        self.check(&format!("mpv_set_property({name})"), code)
+    }
+
     pub(crate) fn get_property_string(&self, name: &str) -> Option<String> {
         let c_name = CString::new(name).ok()?;
         let ptr = unsafe { (self.lib.mpv_get_property_string)(self.handle, c_name.as_ptr()) };

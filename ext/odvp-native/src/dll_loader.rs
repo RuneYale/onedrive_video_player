@@ -87,22 +87,29 @@ impl MpvRuntime {
     /// When all DLLs are present, kicks off async background warmup of `libmpv` and
     /// the local stream proxy so the first video open has zero DLL/socket cold start.
     pub fn probe() -> String {
-        let paths = probe_dlls();
-        if paths.is_complete()
-            && let Some(mpv_path) = paths.mpv_path.clone()
+        #[cfg(target_os = "android")]
         {
-            warm_up_runtime_async(mpv_path);
+            return probe_android_report();
         }
-        let report = ProbeReport {
-            available: paths.is_complete(),
-            mpv_path: paths.mpv_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
-            egl_path: paths.egl_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
-            gles_path: paths.gles_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
-            error: paths.missing_error(),
-        };
-        serde_json::to_string(&report).unwrap_or_else(|_| {
-            r#"{"available":false,"error":"Failed to serialize probe report"}"#.to_owned()
-        })
+        #[cfg(not(target_os = "android"))]
+        {
+            let paths = probe_dlls();
+            if paths.is_complete()
+                && let Some(mpv_path) = paths.mpv_path.clone()
+            {
+                warm_up_runtime_async(mpv_path);
+            }
+            let report = ProbeReport {
+                available: paths.is_complete(),
+                mpv_path: paths.mpv_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                egl_path: paths.egl_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                gles_path: paths.gles_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                error: paths.missing_error(),
+            };
+            serde_json::to_string(&report).unwrap_or_else(|_| {
+                r#"{"available":false,"error":"Failed to serialize probe report"}"#.to_owned()
+            })
+        }
     }
 
     /// Pre-warms an HTTP(S) media download URL in the local Range prefetch proxy
@@ -110,6 +117,29 @@ impl MpvRuntime {
     pub fn prewarm_url(url: String) {
         crate::stream_proxy::prewarm_stream_url(&url);
     }
+}
+
+#[cfg(target_os = "android")]
+pub(crate) const ANDROID_MPV_SO: &str = "libmpv.so";
+
+#[cfg(target_os = "android")]
+fn probe_android_report() -> String {
+    let available = unsafe { Library::new(ANDROID_MPV_SO) }.is_ok();
+    if available {
+        warm_up_runtime_async(PathBuf::from(ANDROID_MPV_SO));
+    }
+    let report = ProbeReport {
+        available,
+        mpv_path: available.then(|| ANDROID_MPV_SO.to_owned()),
+        egl_path: Some("libEGL.so".to_owned()),
+        gles_path: Some("libGLESv2.so".to_owned()),
+        error: (!available).then(|| {
+            "Missing Android libmpv.so in APK native libraries (arm64-v8a).".to_owned()
+        }),
+    };
+    serde_json::to_string(&report).unwrap_or_else(|_| {
+        r#"{"available":false,"error":"Failed to serialize probe report"}"#.to_owned()
+    })
 }
 
 fn warm_up_runtime_async(mpv_path: PathBuf) {

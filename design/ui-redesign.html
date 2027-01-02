@@ -1,0 +1,61 @@
+<!--
+  [INPUT]: depends on ./tokens.css, ./desktop.css, ./ui-redesign.css, ./mock-data.js, ./render-desktop.js, and ./ui-redesign.js
+  [OUTPUT]: provides standalone interactive FlClash (prism_ui) Liquid Glass HTML UI prototype for OneDrive Video Player (Desktop + Mobile)
+  [POS]: entry document of design/, opened directly in browser for visual confirmation prior to NSH TSX refactoring
+  [PROTOCOL]: Update this header on change, then check GEMINI.md
+-->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OneDrive Video Player · FlClash (prism_ui) 液态玻璃双端原型</title>
+  <link rel="stylesheet" href="./tokens.css" />
+  <link rel="stylesheet" href="./desktop.css" />
+  <link rel="stylesheet" href="./ui-redesign.css" />
+</head>
+<body>
+  <div id="design-root" class="studio-shell design-root" data-theme="dark" data-accent="blue" data-glass="ultra">
+    <header class="studio-bar">
+      <div class="studio-brand">
+        <div>
+          <div class="studio-title">OneDrive Video Player · FlClash (prism_ui) 液态玻璃组件重设计原型</div>
+          <div class="studio-sub">体验要点：滚动列表看悬浮玻璃顶栏/底栏折射 · 点击移动端底部导航看液态透镜果冻滑移 · 点击设置内开关看透镜抬升</div>
+        </div>
+      </div>
+
+      <div class="studio-controls">
+        <div class="seg-pill" role="tablist" aria-label="平台切换">
+          <button type="button" class="is-active" data-plat="desktop">桌面端 Windows</button>
+          <button type="button" data-plat="mobile">移动端 Android / iOS</button>
+          <button type="button" data-plat="split">双端同屏</button>
+        </div>
+
+        <div class="seg-pill" role="group" aria-label="液态玻璃精度">
+          <button type="button" class="is-active" data-top-glass="ultra">Ultra 折射</button>
+          <button type="button" data-top-glass="standard">Standard 柔雾</button>
+        </div>
+
+        <div class="seg-pill" role="group" aria-label="深浅模式">
+          <button type="button" class="is-active" data-top-theme="dark">深色</button>
+          <button type="button" data-top-theme="light">浅色</button>
+        </div>
+
+        <div class="accent-dots" aria-label="HCT 主题色">
+          <button type="button" class="accent-dot is-active" style="background:#6898ff" data-top-accent="blue" title="FlClash 钴蓝"></button>
+          <button type="button" class="accent-dot" style="background:#d68ce0" data-top-accent="purple" title="FlClash 暮紫"></button>
+          <button type="button" class="accent-dot" style="background:#ff8278" data-top-accent="vermilion" title="FlClash 朱红"></button>
+          <button type="button" class="accent-dot" style="background:#6ec974" data-top-accent="green" title="FlClash 翠绿"></button>
+        </div>
+      </div>
+    </header>
+
+    <nav id="jump-bar" class="jump-bar" aria-label="界面快速跳转"></nav>
+    <div id="stage-wrap" class="stage-wrap"></div>
+  </div>
+
+  <script src="./mock-data.js"></script>
+  <script src="./render-desktop.js"></script>
+  <script src="./ui-redesign.js"></script>
+</body>
+</html>

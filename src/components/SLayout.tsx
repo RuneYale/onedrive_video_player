@@ -8,19 +8,25 @@
 import { Text, View, computed, windowSize } from "nsh";
 import type { InputRef, JSX } from "nsh";
 import { Input } from "nsh/base";
+import { Badge } from "ely/shadcn";
 import { t } from "../i18n";
 import { desktopUiStore } from "../stores/desktopUiStore";
-import { SHair, SRadii, SSize, SSpace, SType, palette } from "../theme/smartisan";
+import { isDesktopPlatform } from "../utils/platform";
+import { SSize, SSpace, SType } from "../theme/smartisan";
+import { GRadii, liquidGlassStyle, tonal } from "../theme/liquidGlass";
 import { SGlyph } from "./SGlyph";
 
 // ============================================================================
 // Shared Layout Metrics
 // ============================================================================
 
-/** Current sidebar width in px; follows the collapse toggle. */
-export const sidebarWidth = computed<number>(() =>
-  desktopUiStore.sidebarCollapsed() ? SSize.sidebarCollapsed : SSize.sidebarExpanded,
-);
+/** Current sidebar width in px; 0 on mobile where TabBar replaces the sidebar. */
+export const sidebarWidth = computed<number>(() => {
+  if (!isDesktopPlatform()) return 0;
+  return desktopUiStore.sidebarCollapsed()
+    ? SSize.sidebarCollapsed
+    : SSize.sidebarExpanded;
+});
 
 /** Width of the tab viewport to the right of the sidebar. */
 export const contentWidth = computed<number>(() =>
@@ -45,12 +51,10 @@ export function SPageHeader(props: SPageHeaderProps) {
         flexDirection: "row",
         alignItems: "center",
         gap: SSpace.xs,
-        height: SSize.toolbar,
+        height: 54,
         flexShrink: 0,
         paddingHorizontal: SSpace.md,
-        backgroundColor: palette().appBar,
-        borderBottomWidth: SHair.thin,
-        borderBottomColor: palette().border,
+        backgroundColor: tonal().page,
       }}
     >
       {props.children}
@@ -63,52 +67,30 @@ export interface SPageTitleProps {
   count?: number;
 }
 
-/** Bold grey page title (Smartisan titles are never pure black) with an optional count pill. */
+/** Crisp title with optional tonal count pill. */
 export function SPageTitle(props: SPageTitleProps) {
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: SSpace.xs }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <Text
         style={{
-          fontSize: SType.title,
-          fontWeight: "600",
-          color: palette().titleOther,
+          fontSize: 18,
+          fontWeight: "700",
+          letterSpacing: -0.3,
+          color: tonal().onSurface,
           userSelect: "none",
         }}
       >
         {props.title}
       </Text>
       <If when={props.count !== undefined}>
-        <View
-          style={{
-            minWidth: 22,
-            alignItems: "center",
-            paddingHorizontal: SSpace.xs,
-            paddingVertical: 1,
-            borderRadius: SRadii.pill,
-            backgroundColor: palette().page,
-            borderWidth: SHair.thin,
-            borderColor: palette().border,
-          }}
-        >
-          <Text
-            style={{
-              fontSize: SType.micro,
-              fontWeight: "600",
-              color: palette().subtitle,
-              fontVariant: ["tabular-nums"],
-              userSelect: "none",
-            }}
-          >
-            {props.count}
-          </Text>
-        </View>
+        <Badge label={String(props.count)} variant="secondary" size="small" />
       </If>
     </View>
   );
 }
 
 // ============================================================================
-// Pill Search Field (Kit `.s-search-field`)
+// Liquid Glass Pill Search Field
 // ============================================================================
 
 export interface SSearchFieldProps {
@@ -122,22 +104,21 @@ export interface SSearchFieldProps {
 export function SSearchField(props: SSearchFieldProps) {
   return (
     <View
-      style={{
-        width: props.width ?? 200,
-        minWidth: 120,
-        flexShrink: 1,
-        height: SSize.control,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: SSpace.xs,
-        paddingHorizontal: SSpace.sm,
-        borderRadius: SRadii.pill,
-        backgroundColor: palette().page,
-        borderWidth: SHair.base,
-        borderColor: palette().borderStrong,
-      }}
+      style={[
+        liquidGlassStyle({ variant: "pill", radius: GRadii.pill }),
+        {
+          width: props.width ?? 216,
+          minWidth: 120,
+          flexShrink: 1,
+          height: 34,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 7,
+          paddingHorizontal: 12,
+        },
+      ]}
     >
-      <SGlyph name="search" size={13} color={palette().icon} />
+      <SGlyph name="search" size={13} color={tonal().onSurfaceVariant} />
       <Input
         ref={(node) => props.inputRef?.(node)}
         value={props.value}
@@ -145,11 +126,11 @@ export function SSearchField(props: SSearchFieldProps) {
         onChange={(e) => props.onChange(e.value)}
         style={{
           flex: 1,
-          height: 26,
+          height: 28,
           fontSize: SType.body,
           lineHeight: 16,
-          color: palette().title,
-          placeholderColor: palette().subtitleOther,
+          color: tonal().onSurface,
+          placeholderColor: tonal().muted,
           backgroundColor: "transparent",
           padding: 0,
         }}
@@ -161,7 +142,7 @@ export function SSearchField(props: SSearchFieldProps) {
           onPress={() => props.onChange("")}
           style={{ cursor: "pointer", padding: 2 }}
         >
-          <SGlyph name="close" size={11} color={palette().icon} />
+          <SGlyph name="close" size={11} color={tonal().onSurfaceVariant} />
         </View>
       </If>
     </View>

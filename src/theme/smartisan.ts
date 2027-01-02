@@ -1,11 +1,13 @@
 /**
- * [INPUT]: depends on colorScheme and computed from nsh
+ * [INPUT]: depends on colorScheme and computed from nsh; depends on shadcnThemeStore, uiAlpha from ./shadcn; depends on tonal from ./liquidGlass
  * [OUTPUT]: exports SmartisanPalette, LIGHT_PALETTE, DARK_PALETTE, palette reactive accessor, PLAYER_SURFACE, MEDIA_OVERLAY, and layout scales (SRadii, SSpace, SType, SSize, SHair)
- * [POS]: central Smartisan OS visual token source in src/theme/, read reactively by all UI components and pages. Every spacing, type size, and color in the UI is chosen from this file; no ad-hoc values.
+ * [POS]: central visual token bridge in src/theme/, mapping legacy Smartisan palette tokens onto the FlClash 4-level tonal hierarchy in liquidGlass.ts
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
 import { colorScheme, computed } from "nsh";
+import { shadcnThemeStore, uiAlpha } from "./shadcn";
+import { tonal } from "./liquidGlass";
 
 // ============================================================================
 // Smartisan OS Visual Scales & Constants
@@ -339,9 +341,80 @@ export const DARK_PALETTE: SmartisanPalette = {
 };
 
 /**
- * Reactive palette following NSH `colorScheme()`.
- * Always read `palette().xxx` inside reactive JSX expressions, `computed`, or `effect`.
+ * Reactive palette derived from the active `shadcn-nsh` theme (`WinUI 3` on Windows,
+ * `Material 3` on Android, `Apple` on iOS/macOS, or user-selected preset).
+ * Eliminates legacy Smartisan skeuomorphic gradients across both desktop and mobile.
  */
-export const palette = computed<SmartisanPalette>(() =>
-  colorScheme() === "dark" ? DARK_PALETTE : LIGHT_PALETTE,
-);
+export const palette = computed<SmartisanPalette>(() => {
+  const dark = colorScheme() === "dark";
+  void shadcnThemeStore.preset();
+  const base = dark ? DARK_PALETTE : LIGHT_PALETTE;
+  const tn = tonal();
+  return {
+    ...base,
+    isDark: dark,
+    page: tn.page,
+    pageStripe: tn.block,
+    sidebar: tn.under,
+    card: tn.card,
+    cardHover: tn.block,
+    cardPressed: tn.inset,
+    cardHoverBorder: tn.hairline,
+    appBar: tn.page,
+    appBarBorder: tn.hairline,
+    dialogHeader: tn.card,
+    groove: tn.block,
+    inputBg: tn.card,
+    border: tn.hairline,
+    borderStrong: tn.hairline,
+    borderButton: tn.hairline,
+    divider: tn.hairline,
+    title: tn.onSurface,
+    titleOther: tn.onSurface,
+    body: tn.onSurface,
+    subtitle: tn.onSurfaceVariant,
+    subtitleOther: tn.muted,
+    icon: tn.onSurfaceVariant,
+    chevron: tn.muted,
+    accent: tn.primary,
+    accentBottom: tn.primary,
+    accentPressed: tn.primary,
+    accentBorder: tn.primary,
+    accentBorderPressed: tn.primary,
+    accentText: tn.primary,
+    accentTint: tn.primaryContainer,
+    accentTintStrong: uiAlpha(tn.primary, dark ? 0.28 : 0.2),
+    knobTop: tn.block,
+    knobBottom: tn.block,
+    knobHoverTop: tn.inset,
+    knobHoverBottom: tn.inset,
+    knobPressedTop: tn.inset,
+    knobPressedBottom: tn.inset,
+    tabFrameTop: tn.block,
+    tabFrameBottom: tn.block,
+    tabFrameBorder: "transparent",
+    tabSelectedBg: tn.primary,
+    tabSelectedBorder: "transparent",
+    tabSelectedText: tn.onPrimary,
+    tabSelectedShadow: "none",
+    tabSeparator: "transparent",
+    tabText: tn.onSurfaceVariant,
+    toastTop: tn.card,
+    toastBottom: tn.card,
+    toastBorder: tn.hairline,
+    toastText: tn.onSurface,
+    red: tn.danger,
+    redTint: tn.dangerContainer,
+    green: tn.success,
+    greenTint: tn.successContainer,
+    amber: tn.warning,
+    amberTint: tn.warningContainer,
+    cardShadow: dark ? "0 2px 10px rgba(0, 0, 0, 0.24)" : "0 2px 10px rgba(20, 28, 52, 0.05)",
+    cardShadowHover: dark ? "0 8px 22px rgba(0, 0, 0, 0.36)" : "0 8px 22px rgba(20, 28, 52, 0.10)",
+    buttonShadow: "none",
+    primaryGradient: "none",
+    primaryPressedGradient: "none",
+    secondaryGradient: "none",
+    toastGradient: "none",
+  };
+});

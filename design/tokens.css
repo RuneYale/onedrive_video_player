@@ -1,0 +1,547 @@
+/**
+ * [INPUT]: depends on [data-theme], [data-accent], and [data-glass] attributes on #design-root in ui-redesign.html
+ * [OUTPUT]: provides FlClash (prism_ui) HCT 4-level tonal palettes (--page, --card, --block, --inset), Liquid Glass optical pane classes (.lg-pane, .lg-pill, .lg-menu, .lg-lens), ConnectedButtonGroup (.fc-segs), Liquid Lens Switch (.fc-switch), and ShapeBadge styles
+ * [POS]: foundational FlClash Liquid Glass token & component layer of design/, loaded first by ui-redesign.html
+ * [PROTOCOL]: Update this header on change, then check GEMINI.md
+ */
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+@supports (corner-shape: superellipse(1.45)) {
+  .se {
+    corner-shape: superellipse(1.45);
+  }
+}
+
+:root {
+  --sans: "Google Sans Flex", "Inter", "Segoe UI Variable Text", system-ui, -apple-system, "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", sans-serif;
+  --mono: "Google Sans Code", "Geist Mono", "Cascadia Code", Consolas, monospace;
+  --spring: cubic-bezier(0.22, 1.25, 0.36, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --spring: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.077, 1.149 24.3%, 1.163, 1.154 29.9%, 1.051 39.6%, 0.991, 0.974 53.8%, 0.997 69.8%, 1.004 83.8%, 1);
+  }
+}
+
+html, body {
+  min-height: 100%;
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-autospace: normal;
+  background-color: #0d0e12;
+  color: #f4f5fa;
+}
+
+button, input, select {
+  font: inherit;
+  color: inherit;
+  border: none;
+  background: none;
+}
+
+button {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+.balance { text-wrap: balance; }
+.pretty { text-wrap: pretty; }
+
+/* ==========================================================================
+   1. FLCLASH HCT 4-LEVEL TONAL PALETTES (Page -> Card -> Block -> Inset)
+   ========================================================================== */
+
+.design-root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #121318;
+  --under: #171920;
+  --card: #21232b;
+  --block: #2c2f39;
+  --inset: #3a3e4b;
+  --on-surface: #f4f6fc;
+  --on-surface-variant: #b8bcc9;
+  --muted: #858a99;
+  --primary: #adc6ff;
+  --on-primary: #0e2f60;
+  --primary-container: #294678;
+  --on-primary-container: #d8e2ff;
+  --danger: #ffb4ab;
+  --danger-container: rgba(255, 84, 73, 0.18);
+  --success: #78dc77;
+  --success-container: rgba(62, 188, 86, 0.18);
+
+  /* FlClash LiquidGlassStyle.regular / pill / menu (Dark) */
+  --lg-tint: rgba(40, 44, 56, 0.54);
+  --lg-pill-tint: rgba(34, 38, 49, 0.50);
+  --lg-menu-tint: rgba(30, 33, 43, 0.68);
+  --lg-lens-tint: rgba(173, 198, 255, 0.18);
+  --lg-rim-top: rgba(255, 255, 255, 0.36);
+  --lg-rim-bot: rgba(255, 255, 255, 0.12);
+  --lg-rim-side: rgba(255, 255, 255, 0.06);
+  --lg-outer-line: rgba(0, 0, 0, 0.42);
+  --lg-glow: rgba(255, 255, 255, 0.14);
+  --lg-shadow: 0 12px 32px rgba(0, 0, 0, 0.44);
+  --lg-lens-shadow: 0 8px 20px rgba(0, 0, 0, 0.38);
+  --win-shadow: 0 28px 72px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.design-root[data-theme="light"] {
+  color-scheme: light;
+  --page: #eef0f6;
+  --under: #e5e8f0;
+  --card: #fbfcff;
+  --block: #eef0f6;
+  --inset: #dfe2ec;
+  --on-surface: #181b22;
+  --on-surface-variant: #444752;
+  --muted: #6e7382;
+  --primary: #3b5ba9;
+  --on-primary: #ffffff;
+  --primary-container: #d8e2ff;
+  --on-primary-container: #142e6c;
+  --danger: #ba1a1a;
+  --danger-container: rgba(186, 26, 26, 0.1);
+  --success: #0f7a2c;
+  --success-container: rgba(15, 122, 44, 0.12);
+
+  /* FlClash LiquidGlassStyle.regular / pill / menu (Light) */
+  --lg-tint: rgba(255, 255, 255, 0.56);
+  --lg-pill-tint: rgba(252, 253, 255, 0.58);
+  --lg-menu-tint: rgba(250, 251, 255, 0.74);
+  --lg-lens-tint: rgba(59, 91, 169, 0.13);
+  --lg-rim-top: rgba(255, 255, 255, 0.92);
+  --lg-rim-bot: rgba(255, 255, 255, 0.55);
+  --lg-rim-side: rgba(255, 255, 255, 0.25);
+  --lg-outer-line: rgba(20, 28, 48, 0.09);
+  --lg-glow: rgba(255, 255, 255, 0.55);
+  --lg-shadow: 0 10px 28px rgba(20, 28, 52, 0.12);
+  --lg-lens-shadow: 0 6px 16px rgba(25, 38, 72, 0.12);
+  --win-shadow: 0 26px 64px rgba(15, 20, 35, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.45);
+}
+
+/* FlClash Accent Presets (Purple / Vermilion / Emerald) */
+.design-root[data-theme="dark"][data-accent="purple"] {
+  --page: #151217; --under: #1b171e; --card: #27222b; --block: #342e39; --inset: #433c49;
+  --primary: #ebb5ed; --on-primary: #49204e; --primary-container: #623766; --on-primary-container: #ffd6fe;
+  --lg-lens-tint: rgba(235, 181, 237, 0.19);
+}
+.design-root[data-theme="light"][data-accent="purple"] {
+  --page: #f4edf5; --under: #ece3ee; --card: #fff9ff; --block: #f4edf5; --inset: #e7deea;
+  --primary: #7b4e7f; --on-primary: #ffffff; --primary-container: #ffd6fe; --on-primary-container: #310937;
+  --lg-lens-tint: rgba(123, 78, 127, 0.13);
+}
+
+.design-root[data-theme="dark"][data-accent="vermilion"] {
+  --page: #171212; --under: #1e1717; --card: #2a2222; --block: #382e2e; --inset: #463a3a;
+  --primary: #ffb3ad; --on-primary: #571e1b; --primary-container: #73332f; --on-primary-container: #ffdad6;
+  --lg-lens-tint: rgba(255, 179, 173, 0.19);
+}
+.design-root[data-theme="light"][data-accent="vermilion"] {
+  --page: #f7eceb; --under: #efe1df; --card: #fff8f7; --block: #f7eceb; --inset: #ebe0de;
+  --primary: #904a45; --on-primary: #ffffff; --primary-container: #ffdad6; --on-primary-container: #3b0908;
+  --lg-lens-tint: rgba(144, 74, 69, 0.13);
+}
+
+.design-root[data-theme="dark"][data-accent="green"] {
+  --page: #111512; --under: #161b17; --card: #212722; --block: #2c342e; --inset: #3a433c;
+  --primary: #9dd49e; --on-primary: #043913; --primary-container: #205027; --on-primary-container: #b8f1b8;
+  --lg-lens-tint: rgba(157, 212, 158, 0.18);
+}
+.design-root[data-theme="light"][data-accent="green"] {
+  --page: #ecefe9; --under: #e2e7df; --card: #f9fcf6; --block: #ecefe9; --inset: #dfe4dc;
+  --primary: #37693c; --on-primary: #ffffff; --primary-container: #b8f1b8; --on-primary-container: #002107;
+  --lg-lens-tint: rgba(55, 105, 60, 0.13);
+}
+
+/* ==========================================================================
+   2. LIQUID GLASS OPTICAL SURFACES (FlClash prism_ui/shaders/liquid_glass.frag)
+   ========================================================================== */
+
+/* Shared Glass Pane Base: Frost + High Saturation + Specular Top/Bottom Rim + Pointer Glow */
+.lg-pane, .lg-pill, .lg-menu {
+  position: relative;
+  isolation: isolate;
+  background: var(--lg-tint);
+  -webkit-backdrop-filter: blur(20px) saturate(210%) brightness(1.06);
+  backdrop-filter: blur(20px) saturate(210%) brightness(1.06);
+  box-shadow:
+    0 0 0 0.7px var(--lg-outer-line),
+    inset 0 1.1px 0.6px var(--lg-rim-top),
+    inset 0 -0.9px 0.6px var(--lg-rim-bot),
+    inset 1px 0 0.6px var(--lg-rim-side),
+    inset -1px 0 0.6px var(--lg-rim-side);
+  transition:
+    transform 240ms var(--spring),
+    background-color 180ms ease-out,
+    box-shadow 200ms ease-out;
+}
+
+.lg-pill {
+  background: var(--lg-pill-tint);
+  -webkit-backdrop-filter: blur(22px) saturate(225%) brightness(1.08);
+  backdrop-filter: blur(22px) saturate(225%) brightness(1.08);
+  box-shadow:
+    0 0 0 0.7px var(--lg-outer-line),
+    inset 0 1.2px 0.8px var(--lg-rim-top),
+    inset 0 -1px 0.8px var(--lg-rim-bot),
+    var(--lg-shadow);
+}
+
+.lg-menu {
+  background: var(--lg-menu-tint);
+  -webkit-backdrop-filter: blur(30px) saturate(230%) brightness(1.06);
+  backdrop-filter: blur(30px) saturate(230%) brightness(1.06);
+  box-shadow:
+    0 0 0 0.8px var(--lg-outer-line),
+    inset 0 1.3px 1px var(--lg-rim-top),
+    inset 0 -1px 0.8px var(--lg-rim-bot),
+    0 18px 44px rgba(0, 0, 0, 0.45);
+}
+
+/* Ultra Mode adds subtle chromatic dispersion & deeper bevel refraction along glass rims */
+.design-root[data-glass="ultra"] :is(.lg-pill, .lg-menu) {
+  box-shadow:
+    0 0 0 0.7px var(--lg-outer-line),
+    inset 0 1.4px 0.8px var(--lg-rim-top),
+    inset 0 -1.1px 0.8px var(--lg-rim-bot),
+    inset 1.5px 0 2px rgba(130, 200, 255, 0.14),
+    inset -1.5px 0 2px rgba(255, 150, 210, 0.12),
+    var(--lg-shadow);
+}
+
+/* Pointer-tracking LiquidGlass.glow radial light wash */
+:is(.lg-pane, .lg-pill, .lg-menu)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    110px circle at var(--gx, 50%) var(--gy, 50%),
+    var(--lg-glow) 0%,
+    transparent 72%
+  );
+  opacity: 0;
+  transition: opacity 220ms ease-out;
+}
+
+:is(.lg-pane, .lg-pill, .lg-menu):hover::after {
+  opacity: 1;
+}
+
+/* ElasticPress / ElasticHover swell from prism_ui */
+.elastic {
+  transition: transform 280ms var(--spring), border-radius 320ms var(--spring), background-color 180ms ease-out;
+}
+.elastic:hover {
+  transform: scale(1.035);
+}
+.elastic:active {
+  transform: scale(0.965);
+}
+
+/* Lifted Liquid Glass Lens (Dock active destination pill & Switch thumb lift) */
+.lg-lens {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    var(--lg-lens-tint) 48%,
+    rgba(255, 255, 255, 0.12) 100%
+  );
+  -webkit-backdrop-filter: blur(8px) saturate(240%) brightness(1.16);
+  backdrop-filter: blur(8px) saturate(240%) brightness(1.16);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.58),
+    inset 0 -1.2px 1px rgba(255, 255, 255, 0.24),
+    inset 2px 0 3px rgba(110, 195, 255, 0.22),
+    inset -2px 0 3px rgba(255, 145, 200, 0.18),
+    var(--lg-lens-shadow);
+}
+
+/* ==========================================================================
+   3. FLCLASH SIGNATURE COMPONENTS (ConnectedButtonGroup, Lens Switch, ShapeBadge)
+   ========================================================================== */
+
+/* FlClash ConnectedButtonGroup (.fc-segs / .fc-seg) */
+.fc-segs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.fc-seg {
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 10px;
+  background: var(--block);
+  color: var(--on-surface-variant);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition:
+    border-radius 380ms var(--spring),
+    background-color 200ms ease-out,
+    color 200ms ease-out,
+    transform 240ms var(--spring);
+}
+
+.fc-seg:first-child {
+  border-top-left-radius: 20px;
+  border-bottom-left-radius: 20px;
+}
+
+.fc-seg:last-child {
+  border-top-right-radius: 20px;
+  border-bottom-right-radius: 20px;
+}
+
+.fc-seg:hover:not(.is-active) {
+  color: var(--on-surface);
+  transform: scale(1.03);
+}
+
+.fc-seg.is-active {
+  border-radius: 20px;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.fc-seg:active {
+  border-radius: 8px;
+  transform: scale(0.96);
+}
+
+/* Glass TonalButtonGroup for floating AppBars */
+.lg-btn-group {
+  display: inline-flex;
+  align-items: center;
+  height: 38px;
+  padding: 3px;
+  border-radius: 20px;
+  gap: 2px;
+}
+
+.lg-icon-pill {
+  height: 32px;
+  min-width: 32px;
+  padding: 0 11px;
+  border-radius: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--on-surface);
+  white-space: nowrap;
+  transition: background-color 160ms ease-out, transform 240ms var(--spring), color 160ms ease-out;
+}
+
+.lg-icon-pill:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  transform: scale(1.04);
+}
+
+.lg-icon-pill.is-active {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.lg-icon-pill:disabled {
+  opacity: 0.36;
+  cursor: default;
+}
+
+/* FlClash / iOS 26 Switch (52x32 solid track, thumb lifts into clear Liquid Glass lens!) */
+.fc-switch {
+  position: relative;
+  width: 52px;
+  height: 32px;
+  border-radius: 16px;
+  background: var(--inset);
+  flex-shrink: 0;
+  transition: background-color 240ms ease-out;
+}
+
+.fc-switch.is-on {
+  background: var(--primary);
+}
+
+.fc-switch-thumb {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--on-surface-variant);
+  transition:
+    transform 300ms var(--spring),
+    width 220ms var(--spring),
+    height 220ms var(--spring),
+    top 220ms var(--spring),
+    left 220ms var(--spring),
+    background-color 200ms ease-out,
+    box-shadow 200ms ease-out;
+}
+
+.fc-switch.is-on .fc-switch-thumb {
+  transform: translateX(20px);
+  background: var(--on-primary);
+}
+
+/* Active / Tapped Clear Liquid Glass Lens Thumb Lift! */
+.fc-switch:active .fc-switch-thumb,
+.fc-switch.is-lifting .fc-switch-thumb {
+  top: 1px;
+  left: 1px;
+  width: 34px;
+  height: 30px;
+  background: rgba(255, 255, 255, 0.24);
+  -webkit-backdrop-filter: blur(4px) saturate(240%) brightness(1.2);
+  backdrop-filter: blur(4px) saturate(240%) brightness(1.2);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.75),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.35),
+    inset 1.5px 0 2px rgba(120, 200, 255, 0.35),
+    0 6px 16px rgba(0, 0, 0, 0.32);
+}
+
+.fc-switch.is-on:active .fc-switch-thumb,
+.fc-switch.is-on.is-lifting .fc-switch-thumb {
+  transform: translateX(16px);
+}
+
+/* FlClash ShapeBadge (cookie6 / squircle organic icon badge) */
+.fc-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  background: var(--block);
+  color: var(--on-surface-variant);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  position: relative;
+  transition: background-color 220ms ease-out, color 220ms ease-out, border-radius 320ms var(--spring);
+}
+
+.fc-badge.is-primary {
+  border-radius: 14px;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.fc-badge.is-tint {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+/* Prototype Studio Outer Header */
+.studio-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(circle at 20% 0%, rgba(88, 130, 225, 0.14) 0%, transparent 48%),
+    radial-gradient(circle at 82% 10%, rgba(190, 110, 220, 0.11) 0%, transparent 46%),
+    #0b0c10;
+}
+
+.studio-bar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 10px 24px;
+  background: rgba(14, 16, 22, 0.82);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.studio-title { font-size: 13.5px; font-weight: 600; color: #f5f7ff; }
+.studio-sub { font-size: 12px; color: #959bb0; margin-top: 2px; }
+.studio-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+.seg-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  gap: 2px;
+}
+
+.seg-pill button {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #aeb4c7;
+  white-space: nowrap;
+  transition: background-color 180ms ease-out, color 180ms ease-out;
+}
+
+.seg-pill button.is-active {
+  background: #adc6ff;
+  color: #0e2f60;
+  font-weight: 600;
+}
+
+.accent-dots { display: inline-flex; align-items: center; gap: 7px; padding: 0 4px; }
+.accent-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  transition: transform 180ms var(--spring), border-color 180ms ease-out;
+}
+.accent-dot.is-active { border-color: #ffffff; transform: scale(1.16); }
+
+.jump-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 24px 0;
+}
+
+.jump-btn {
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #b4bad0;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: background-color 160ms ease-out, color 160ms ease-out, transform 200ms var(--spring);
+}
+.jump-btn:hover { color: #ffffff; background: rgba(255, 255, 255, 0.1); }
+.jump-btn.is-active {
+  color: #d8e2ff;
+  background: rgba(173, 198, 255, 0.18);
+  border-color: rgba(173, 198, 255, 0.45);
+  font-weight: 600;
+}

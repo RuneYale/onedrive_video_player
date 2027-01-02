@@ -1,36 +1,55 @@
 /**
- * [INPUT]: depends on View, Text, Scroll, signal, computed from nsh; depends on AlertDialog from nsh/base; depends on AppInfo from ../config/app; depends on LocaleCode, TranslationKey, t from ../i18n; depends on probeMpvRuntime from ../services/nativeBridge; depends on authStore, folderStore, localeStore from ../stores/; depends on palette, SHair, SRadii, SSpace, SType from ../theme/smartisan; depends on SPageHeader, SPageTitle, contentWidth, SGlyph, SControls, SubtitleStyleStudio from ../components/
- * [OUTPUT]: exports SettingsPage segmented Smartisan desktop settings workspace (General / Subtitles / About)
+ * [INPUT]: depends on View, Text, Scroll, signal, computed from nsh; depends on AlertDialog from nsh/base; depends on Avatar, Button, Divider, Kbd, Select from ely/shadcn; depends on AppInfo from ../config/app; depends on LocaleCode, TranslationKey, t from ../i18n; depends on parseMpvProbeReport, probeMpvRuntime from ../services/nativeBridge; depends on authStore, folderStore, localeStore from ../stores/; depends on shadcnThemeStore, uiColors from ../theme/shadcn; depends on SGlyphName from ../theme/glyphs; depends on palette, SHair, SRadii, SSpace, SType from ../theme/smartisan; depends on AppearancePreviewCard, MpvRuntimeCard, SPageHeader, SPageTitle, contentWidth, SGlyph, toastStore, SubtitleStyleStudio, ThemePresetSelector from ../components/
+ * [OUTPUT]: exports SettingsPage left-sidebar + flat right-pane desktop settings workspace inspired by modern desktop settings panels
  * [POS]: settings tab in src/pages/, mounted inside DesktopShell
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
 import { Scroll, Text, View, computed, signal } from "nsh";
 import { AlertDialog } from "nsh/base";
+import { Avatar, Button, Divider, Kbd, Select } from "ely/shadcn";
 import { AppInfo } from "../config/app";
 import { type LocaleCode, type TranslationKey, t } from "../i18n";
-import { probeMpvRuntime } from "../services/nativeBridge";
+import {
+  parseMpvProbeReport,
+  probeMpvRuntime,
+} from "../services/nativeBridge";
 import { authStore } from "../stores/authStore";
 import { folderStore } from "../stores/folderStore";
 import { localeStore } from "../stores/localeStore";
-import { SHair, SRadii, SSpace, SType, palette } from "../theme/smartisan";
-import {
-  SCardSection,
-  SIconButton,
-  SListRow,
-  SSecondaryButton,
-  SSegmentedControl,
-  toastStore,
-} from "../components/SControls";
+import { shadcnThemeStore, uiColors } from "../theme/shadcn";
+import type { SGlyphName } from "../theme/glyphs";
+import { SRadii, SSpace, SType } from "../theme/smartisan";
+import { GRadii, SPRING_SNAPPY, tonal } from "../theme/liquidGlass";
+import { toastStore } from "../components/SControls";
 import { SGlyph } from "../components/SGlyph";
+import { ThemePresetSelector } from "../components/MediaCards";
+import {
+  AppearancePreviewCard,
+  MpvRuntimeCard,
+} from "../components/SettingsWidgets";
 import { SPageHeader, SPageTitle, contentWidth } from "../components/SLayout";
 import { SubtitleStyleStudio } from "../components/SubtitleStyleStudio";
 
-type SettingsSectionTab = "general" | "subtitles" | "about";
+type SettingsSectionId =
+  | "general"
+  | "subtitles"
+  | "shortcuts"
+  | "account"
+  | "about";
 
-const LOCALE_OPTIONS: readonly { value: LocaleCode; label: string }[] = [
-  { value: "zh-CN", label: "中文" },
-  { value: "en", label: "English" },
+interface SettingsNavItem {
+  readonly id: SettingsSectionId;
+  readonly icon: SGlyphName;
+  readonly labelKey: TranslationKey;
+}
+
+const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
+  { id: "general", icon: "sliders", labelKey: "settings.tabGeneral" },
+  { id: "subtitles", icon: "subtitles", labelKey: "settings.tabSubtitles" },
+  { id: "shortcuts", icon: "desktop", labelKey: "settings.shortcutsSection" },
+  { id: "account", icon: "user", labelKey: "settings.accountSection" },
+  { id: "about", icon: "info", labelKey: "settings.tabAbout" },
 ];
 
 const SHORTCUTS: readonly { keys: string; actionKey: TranslationKey }[] = [
@@ -41,6 +60,7 @@ const SHORTCUTS: readonly { keys: string; actionKey: TranslationKey }[] = [
   { keys: "M", actionKey: "settings.shortcutMute" },
   { keys: "F / Dbl-Click", actionKey: "settings.shortcutFullscreen" },
   { keys: "C", actionKey: "settings.shortcutCycleSub" },
+  { keys: "H", actionKey: "settings.shortcutToggleControls" },
   { keys: "[ / ]", actionKey: "settings.shortcutRate" },
   { keys: "Ctrl + 1 / 2 / 3", actionKey: "settings.shortcutTabs" },
   { keys: "Ctrl + F", actionKey: "settings.shortcutSearch" },
@@ -54,7 +74,7 @@ export interface SettingsPageProps {
 let cachedProbeResult: string | null | undefined;
 
 export function SettingsPage(props: SettingsPageProps) {
-  const section = signal<SettingsSectionTab>("general");
+  const section = signal<SettingsSectionId>("general");
   const probeStatus = signal<string | null>(
     cachedProbeResult === undefined ? null : cachedProbeResult,
   );
@@ -79,7 +99,7 @@ export function SettingsPage(props: SettingsPageProps) {
     void runProbe(false);
   }
 
-  const isWide = computed<boolean>(() => contentWidth() >= 780);
+  const isWide = computed<boolean>(() => contentWidth() >= 860);
 
   const userInitial = () => {
     const name =
@@ -102,14 +122,8 @@ export function SettingsPage(props: SettingsPageProps) {
     }
   }
 
-  const sectionOptions = () =>
-    [
-      { value: "general" as const, label: t("settings.tabGeneral") },
-      { value: "subtitles" as const, label: t("settings.tabSubtitles") },
-      { value: "about" as const, label: t("settings.tabAbout") },
-    ] as const;
-
-  function renderGeneralTab() {
+  function renderGeneralPane() {
+    const isZh = () => localeStore.locale() === "zh-CN";
     const isAtRoot = folderStore.selectedFolder()?.id === "root";
     const rootFolder = folderStore.selectedFolder();
     const rootName = !rootFolder
@@ -119,401 +133,467 @@ export function SettingsPage(props: SettingsPageProps) {
         : rootFolder.name;
 
     return (
-      <Scroll style={{ flex: 1 }} contentStyle={{ padding: SSpace.lg }}>
-        <View
-          style={{
-            maxWidth: 660,
-            width: "100%",
-            alignSelf: "center",
-            gap: SSpace.lg,
-          }}
-        >
-          {/* Account Card: compact horizontal identity with calm secondary sign-out */}
-          <SCardSection title={t("settings.accountSection")}>
+      <Scroll
+        style={{ flex: 1 }}
+        contentStyle={{ paddingHorizontal: 36, paddingVertical: 28 }}
+      >
+        <View style={{ maxWidth: 680, width: "100%", gap: 26 }}>
+          {/* Language */}
+          <View style={{ gap: 10 }}>
+            <Select
+              label={t("settings.languageTitle")}
+              items={[
+                { value: "zh-CN", title: "简体中文" },
+                { value: "en", title: "English" },
+              ]}
+              value={localeStore.locale()}
+              onChange={(e) => {
+                if (e.value === "zh-CN" || e.value === "en") {
+                  void localeStore.setLocale(e.value as LocaleCode);
+                }
+              }}
+              style={{ maxWidth: 340 }}
+            />
+          </View>
+
+          <Divider />
+
+          {/* Appearance (Visual Light / Dark / System Preview Cards) */}
+          <View style={{ gap: 14 }}>
+            <Text
+              style={{
+                fontSize: SType.label,
+                fontWeight: "600",
+                color: uiColors().foreground,
+                userSelect: "none",
+              }}
+            >
+              {isZh() ? "外观" : "Appearance"}
+            </Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16 }}>
+              <AppearancePreviewCard
+                mode="dark"
+                label={isZh() ? "深色" : "Dark"}
+                selected={shadcnThemeStore.appearance() === "dark"}
+                onPress={() => void shadcnThemeStore.setAppearance("dark")}
+              />
+              <AppearancePreviewCard
+                mode="light"
+                label={isZh() ? "浅色" : "Light"}
+                selected={shadcnThemeStore.appearance() === "light"}
+                onPress={() => void shadcnThemeStore.setAppearance("light")}
+              />
+              <AppearancePreviewCard
+                mode="system"
+                label={isZh() ? "跟随系统" : "System"}
+                selected={shadcnThemeStore.appearance() === "system"}
+                onPress={() => void shadcnThemeStore.setAppearance("system")}
+              />
+            </View>
+          </View>
+
+          <Divider />
+
+          {/* Accent Theme Palette */}
+          <View style={{ gap: 12 }}>
+            <Text
+              style={{
+                fontSize: SType.label,
+                fontWeight: "600",
+                color: uiColors().foreground,
+                userSelect: "none",
+              }}
+            >
+              {isZh() ? "主题色" : "Accent Theme"}
+            </Text>
+            <ThemePresetSelector />
+          </View>
+
+          <Divider />
+
+          {/* Media Library Root */}
+          <View style={{ gap: 12 }}>
+            <Text
+              style={{
+                fontSize: SType.label,
+                fontWeight: "600",
+                color: uiColors().foreground,
+                userSelect: "none",
+              }}
+            >
+              {t("settings.librarySection")}
+            </Text>
             <View
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                gap: SSpace.sm,
-                paddingHorizontal: SSpace.md,
-                paddingVertical: SSpace.sm,
-                minHeight: 60,
+                justifyContent: "space-between",
+                gap: SSpace.md,
               }}
             >
-              <View
-                style={{
-                  width: 38,
-                  height: 38,
-                  borderRadius: 19,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: palette().accentTintStrong,
-                  borderWidth: SHair.thin,
-                  borderColor: palette().accent,
-                  flexShrink: 0,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: SType.title,
-                    fontWeight: "700",
-                    color: palette().accentText,
-                    userSelect: "none",
-                  }}
-                >
-                  {userInitial()}
-                </Text>
-              </View>
-              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                 <Text
                   style={{
                     fontSize: SType.label,
-                    fontWeight: "600",
-                    color: palette().title,
+                    fontWeight: "500",
+                    color: uiColors().foreground,
                     numberOfLines: 1,
                     textOverflow: "ellipsis",
                   }}
                 >
-                  {authStore.profile()?.displayName ??
-                    t("settings.microsoftAccount")}
+                  {rootName}
                 </Text>
                 <Text
                   style={{
                     fontSize: SType.caption,
-                    color: palette().subtitle,
-                    numberOfLines: 1,
-                    textOverflow: "ellipsis",
+                    color: uiColors().mutedForeground,
                   }}
                 >
-                  {authStore.profile()?.email ?? t("settings.signedInToOneDrive")}
+                  {rootFolder
+                    ? t("settings.currentLibraryRoot")
+                    : t("settings.selectFolderToStart")}
                 </Text>
               </View>
-              <SSecondaryButton
-                label={t("settings.signOut")}
-                icon="signOut"
-                danger
-                compact
-                onPress={() => void confirmSignOut()}
-              />
-            </View>
-          </SCardSection>
-
-          {/* Consolidated Library & Language Card */}
-          <SCardSection title={t("settings.generalSection")}>
-            <SListRow
-              icon="folder"
-              title={rootName}
-              subtitle={
-                rootFolder
-                  ? t("settings.currentLibraryRoot")
-                  : t("settings.selectFolderToStart")
-              }
-              divider
-              trailing={
-                <SSecondaryButton
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <If when={!isAtRoot}>
+                  <Button
+                    label={t("browser.useWholeOneDrive")}
+                    variant="ghost"
+                    size="small"
+                    onPress={() => {
+                      void folderStore.select({ id: "root", name: "OneDrive" });
+                      toastStore.show(t("settings.toastLibraryRootOneDrive"));
+                    }}
+                  />
+                </If>
+                <Button
                   label={t("common.change")}
-                  compact
+                  icon="folder"
+                  variant="outline"
+                  size="small"
                   onPress={props.onOpenFolderPicker}
                 />
-              }
-            />
-            <If when={!isAtRoot}>
-              <SListRow
-                icon="cloud"
-                title={t("browser.useWholeOneDrive")}
-                subtitle={t("settings.useWholeOneDriveSubtitle")}
-                divider
-                onPress={() => {
-                  void folderStore.select({ id: "root", name: "OneDrive" });
-                  toastStore.show(t("settings.toastLibraryRootOneDrive"));
-                }}
-              />
-            </If>
-            <SListRow
-              icon="translate"
-              title={t("settings.languageTitle")}
-              trailing={
-                <SSegmentedControl
-                  compact
-                  options={LOCALE_OPTIONS}
-                  value={localeStore.locale()}
-                  onChange={(code) => void localeStore.setLocale(code)}
-                />
-              }
-            />
-          </SCardSection>
-
-          {/* Two-Column Compact Keyboard Shortcuts Card */}
-          <SCardSection title={t("settings.shortcutsSection")}>
-            <View
-              style={{
-                display: "grid",
-                gridTemplateColumns: isWide() ? "repeat(2, minmax(0, 1fr))" : "1fr",
-                paddingVertical: SSpace.xs,
-              }}
-            >
-              <Each of={SHORTCUTS} key={(s) => s.keys}>
-                {(item) => (
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: SSpace.sm,
-                      paddingHorizontal: SSpace.md,
-                      paddingVertical: 8,
-                      borderBottomWidth: SHair.thin,
-                      borderBottomColor: palette().divider,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        flex: 1,
-                        fontSize: SType.body,
-                        color: palette().body,
-                        userSelect: "none",
-                        numberOfLines: 1,
-                        textOverflow: "ellipsis",
-                      }}
-                    >
-                      {t(item().actionKey)}
-                    </Text>
-                    <View
-                      style={{
-                        paddingHorizontal: 7,
-                        paddingVertical: 2,
-                        borderRadius: SRadii.xs,
-                        backgroundColor: palette().page,
-                        borderWidth: SHair.thin,
-                        borderColor: palette().border,
-                        flexShrink: 0,
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontSize: SType.micro,
-                          fontWeight: "600",
-                          color: palette().titleOther,
-                          fontVariant: ["tabular-nums"],
-                          userSelect: "none",
-                        }}
-                      >
-                        {item().keys}
-                      </Text>
-                    </View>
-                  </View>
-                )}
-              </Each>
+              </View>
             </View>
-          </SCardSection>
+          </View>
         </View>
       </Scroll>
     );
   }
 
-  function renderSubtitlesTab() {
+  function renderSubtitlesPane() {
     return (
       <View
         style={{
           flex: 1,
           minHeight: 0,
-          padding: SSpace.lg,
-          alignItems: "center",
+          paddingHorizontal: 32,
+          paddingVertical: 24,
         }}
       >
-        <View
-          style={{
-            flex: 1,
-            width: "100%",
-            maxWidth: 920,
-            minHeight: 0,
-          }}
-        >
+        <View style={{ flex: 1, width: "100%", maxWidth: 880, minHeight: 0 }}>
           <SubtitleStyleStudio sideBySide={isWide()} embedded />
         </View>
       </View>
     );
   }
 
-  function renderAboutTab() {
+  function renderShortcutsPane() {
     return (
-      <Scroll style={{ flex: 1 }} contentStyle={{ padding: SSpace.lg }}>
-        <View
-          style={{
-            maxWidth: 660,
-            width: "100%",
-            alignSelf: "center",
-            gap: SSpace.lg,
-          }}
-        >
-          <SCardSection title={t("settings.aboutSection")}>
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: SSpace.sm,
-                paddingHorizontal: SSpace.md,
-                paddingVertical: SSpace.md,
-              }}
-            >
-              <View
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: SRadii.lg,
-                  backgroundColor: palette().accent,
-                  backgroundImage: palette().primaryGradient,
-                  borderWidth: SHair.thin,
-                  borderColor: palette().accentBorder,
-                  boxShadow: palette().buttonShadow,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  flexShrink: 0,
-                }}
-              >
-                <SGlyph name="film" size={20} color="#FFFFFF" />
-              </View>
-              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <Text
-                  style={{
-                    fontSize: SType.label,
-                    fontWeight: "600",
-                    color: palette().title,
-                    userSelect: "none",
-                  }}
-                >
-                  {t("app.name")}
-                </Text>
-                <Text
-                  style={{
-                    fontSize: SType.caption,
-                    color: palette().subtitle,
-                    fontVariant: ["tabular-nums"],
-                    userSelect: "none",
-                  }}
-                >
-                  {t("settings.versionEngine", {
-                    version: AppInfo.version,
-                    engine: AppInfo.engine,
-                  })}
-                </Text>
-              </View>
-            </View>
-          </SCardSection>
-
-          <SCardSection
-            title={t("settings.mpvProbeTitle")}
-            trailing={
-              <SIconButton
-                icon="refresh"
-                label={t("settings.reprobeMpv")}
-                size={26}
-                iconSize={13}
-                spin={probing()}
-                onPress={() => void runProbe(true)}
-              />
-            }
+      <Scroll
+        style={{ flex: 1 }}
+        contentStyle={{ paddingHorizontal: 36, paddingVertical: 28 }}
+      >
+        <View style={{ maxWidth: 680, width: "100%", gap: 16 }}>
+          <Text
+            style={{
+              fontSize: SType.label,
+              fontWeight: "600",
+              color: uiColors().foreground,
+              userSelect: "none",
+            }}
           >
-            <View
-              style={{
-                paddingHorizontal: SSpace.md,
-                paddingVertical: SSpace.sm,
-                gap: SSpace.xs,
-              }}
-            >
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: SType.body,
-                    fontWeight: "500",
-                    color: palette().title,
-                    userSelect: "none",
-                  }}
-                >
-                  {t("settings.mpvProbeTitle")}
-                </Text>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 5,
-                    paddingHorizontal: 8,
-                    paddingVertical: 2,
-                    borderRadius: SRadii.pill,
-                    backgroundColor: probeStatus()
-                      ? palette().greenTint
-                      : palette().amberTint,
-                  }}
-                >
+            {t("settings.shortcutsSection")}
+          </Text>
+          <View>
+            <Each of={SHORTCUTS} key={(s) => s.keys}>
+              {(item, idx) => (
+                <View>
                   <View
                     style={{
-                      width: 6,
-                      height: 6,
-                      borderRadius: 3,
-                      backgroundColor: probeStatus()
-                        ? palette().green
-                        : palette().amber,
-                    }}
-                  />
-                  <Text
-                    style={{
-                      fontSize: SType.micro,
-                      fontWeight: "600",
-                      color: probeStatus() ? palette().green : palette().amber,
-                      userSelect: "none",
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: SSpace.md,
+                      paddingVertical: 11,
                     }}
                   >
-                    {probing()
-                      ? t("settings.statusChecking")
-                      : probeStatus()
-                        ? t("settings.statusAvailable")
-                        : t("settings.statusUnavailable")}
-                  </Text>
+                    <Text
+                      style={{
+                        flex: 1,
+                        fontSize: SType.body,
+                        color: uiColors().foreground,
+                        userSelect: "none",
+                      }}
+                    >
+                      {t(item().actionKey)}
+                    </Text>
+                    <Kbd keys={[item().keys]} size="small" />
+                  </View>
+                  <If when={idx() < SHORTCUTS.length - 1}>
+                    <Divider />
+                  </If>
                 </View>
-              </View>
-              <Text
-                style={{
-                  fontSize: SType.caption,
-                  lineHeight: 18,
-                  color: palette().subtitle,
-                  fontVariant: ["tabular-nums"],
-                }}
-              >
-                {probeStatus() ?? t("settings.mpvUnavailableFallback")}
-              </Text>
-            </View>
-          </SCardSection>
+              )}
+            </Each>
+          </View>
         </View>
       </Scroll>
     );
   }
 
-  function renderActiveSection() {
+  function renderAccountPane() {
+    return (
+      <Scroll
+        style={{ flex: 1 }}
+        contentStyle={{ paddingHorizontal: 36, paddingVertical: 28 }}
+      >
+        <View style={{ maxWidth: 640, width: "100%", gap: 24 }}>
+          <Text
+            style={{
+              fontSize: SType.label,
+              fontWeight: "600",
+              color: uiColors().foreground,
+              userSelect: "none",
+            }}
+          >
+            {t("settings.accountSection")}
+          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+            <Avatar
+              name={
+                authStore.profile()?.displayName ??
+                authStore.profile()?.email ??
+                userInitial()
+              }
+              size="large"
+            />
+            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+              <Text
+                style={{
+                  fontSize: SType.title,
+                  fontWeight: "600",
+                  color: uiColors().foreground,
+                  numberOfLines: 1,
+                  textOverflow: "ellipsis",
+                }}
+              >
+                {authStore.profile()?.displayName ??
+                  t("settings.microsoftAccount")}
+              </Text>
+              <Text
+                style={{
+                  fontSize: SType.body,
+                  color: uiColors().mutedForeground,
+                  numberOfLines: 1,
+                  textOverflow: "ellipsis",
+                }}
+              >
+                {authStore.profile()?.email ?? t("settings.signedInToOneDrive")}
+              </Text>
+            </View>
+          </View>
+
+          <Divider />
+
+          <View style={{ alignItems: "flex-start" }}>
+            <Button
+              label={t("settings.signOut")}
+              icon="logOut"
+              variant="destructive"
+              size="default"
+              onPress={() => void confirmSignOut()}
+            />
+          </View>
+        </View>
+      </Scroll>
+    );
+  }
+
+  function renderAboutPane() {
+    return (
+      <Scroll
+        style={{ flex: 1 }}
+        contentStyle={{ paddingHorizontal: 36, paddingVertical: 28 }}
+      >
+        <View style={{ maxWidth: 680, width: "100%", gap: 24 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+            <View
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: SRadii.lg,
+                backgroundColor: uiColors().primary,
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              <SGlyph
+                name="film"
+                size={22}
+                color={uiColors().primaryForeground}
+              />
+            </View>
+            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+              <Text
+                style={{
+                  fontSize: SType.title,
+                  fontWeight: "600",
+                  color: uiColors().foreground,
+                  userSelect: "none",
+                }}
+              >
+                {t("app.name")}
+              </Text>
+              <Text
+                style={{
+                  fontSize: SType.body,
+                  color: uiColors().mutedForeground,
+                  fontVariant: ["tabular-nums"],
+                  userSelect: "none",
+                }}
+              >
+                {t("settings.versionEngine", {
+                  version: AppInfo.version,
+                  engine: AppInfo.engine,
+                })}
+              </Text>
+            </View>
+          </View>
+
+          <Divider />
+
+          <MpvRuntimeCard
+            report={parseMpvProbeReport(probeStatus())}
+            probing={probing()}
+            onReprobe={() => void runProbe(true)}
+          />
+        </View>
+      </Scroll>
+    );
+  }
+
+  function renderActivePane() {
     const current = section();
-    if (current === "subtitles") return renderSubtitlesTab();
-    if (current === "about") return renderAboutTab();
-    return renderGeneralTab();
+    if (current === "subtitles") return renderSubtitlesPane();
+    if (current === "shortcuts") return renderShortcutsPane();
+    if (current === "account") return renderAccountPane();
+    if (current === "about") return renderAboutPane();
+    return renderGeneralPane();
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: palette().page, minWidth: 0 }}>
+    <View style={{ flex: 1, backgroundColor: tonal().page, minWidth: 0 }}>
+      {/* Clean Top Header */}
       <SPageHeader>
         <SPageTitle title={t("settings.title")} />
         <View style={{ flex: 1 }} />
-        <SSegmentedControl
-          options={sectionOptions()}
-          value={section()}
-          onChange={(next) => section.set(next)}
-        />
       </SPageHeader>
 
-      {renderActiveSection()}
+      {/* Left Category Navigation + Flat Right Content Pane (Original layout, unified FlClash tonal styling) */}
+      <View style={{ flex: 1, flexDirection: "row", minHeight: 0 }}>
+        <Scroll
+          style={{
+            width: 212,
+            flexShrink: 0,
+            backgroundColor: tonal().under,
+          }}
+          contentStyle={{ padding: 12, gap: 4 }}
+        >
+          <Each of={SETTINGS_NAV_ITEMS} key={(item) => item.id}>
+            {(item) => {
+              const selected = () => section() === item().id;
+              return (
+                <View
+                  role="tab"
+                  accessibilityLabel={t(item().labelKey)}
+                  accessibilityState={{ selected: selected() }}
+                  onPress={() => section.set(item().id)}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 10,
+                    height: 38,
+                    paddingHorizontal: 12,
+                    borderRadius: GRadii.md,
+                    borderCurve: "continuous",
+                    position: "relative",
+                    backgroundColor: selected()
+                      ? tonal().primaryContainer
+                      : "transparent",
+                    cursor: "pointer",
+                    transitionProperty: "background-color, transform",
+                    transitionTimingFunction: SPRING_SNAPPY,
+                  }}
+                  hoverStyle={
+                    selected()
+                      ? undefined
+                      : { backgroundColor: tonal().card }
+                  }
+                  activeStyle={{ transform: "scale(0.97)" }}
+                >
+                  <If when={selected()}>
+                    <View
+                      style={{
+                        position: "absolute",
+                        left: 0,
+                        top: 11,
+                        bottom: 11,
+                        width: 3,
+                        borderRadius: 2,
+                        backgroundColor: tonal().primary,
+                      }}
+                    />
+                  </If>
+                  <SGlyph
+                    name={item().icon}
+                    size={16}
+                    color={
+                      selected()
+                        ? tonal().onPrimaryContainer
+                        : tonal().onSurfaceVariant
+                    }
+                  />
+                  <Text
+                    style={{
+                      fontSize: SType.label,
+                      fontWeight: selected() ? "600" : "500",
+                      color: selected()
+                        ? tonal().onPrimaryContainer
+                        : tonal().onSurfaceVariant,
+                      userSelect: "none",
+                    }}
+                  >
+                    {t(item().labelKey)}
+                  </Text>
+                </View>
+              );
+            }}
+          </Each>
+        </Scroll>
+
+        <View
+          style={{
+            flex: 1,
+            minWidth: 0,
+            minHeight: 0,
+            backgroundColor: tonal().page,
+          }}
+        >
+          {renderActivePane()}
+        </View>
+      </View>
     </View>
   );
 }

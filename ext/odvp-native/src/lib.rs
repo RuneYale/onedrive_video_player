@@ -5,6 +5,8 @@
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
+#[cfg(target_os = "android")]
+mod android_mpv;
 #[cfg(target_os = "windows")]
 mod angle_dcomp;
 #[cfg(test)]
@@ -14,7 +16,6 @@ mod dll_loader;
 mod egl_ffi;
 mod kv_store;
 mod mpv_component;
-#[cfg(target_os = "windows")]
 mod mpv_events;
 mod mpv_ffi;
 #[cfg(target_os = "windows")]
@@ -43,4 +44,9 @@ fn native(registry: &mut Registry) {
 #[native_components(windows)]
 fn windows_components(components: &nsh_platform_windows::Components) {
     mpv_component::register_windows_components(components);
+}
+
+#[native_components(android)]
+fn android_components(components: &nsh_android::Components) {
+    android_mpv::register_android_components(components);
 }

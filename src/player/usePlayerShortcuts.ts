@@ -20,6 +20,7 @@ export interface PlayerInputHandlers {
   onToggleMute: () => void;
   onToggleFullscreen: () => void;
   onCycleSubtitle: () => void;
+  onToggleControls?: () => void;
   onStepRate: (delta: -1 | 1) => void;
   onEscape: () => void;
   onStop: () => void;
@@ -50,6 +51,9 @@ export function bindPlayerShortcutsAndMediaSession(
   keymap.bind("m", guard(handlers.onToggleMute), keyOpts);
   keymap.bind("f", guard(handlers.onToggleFullscreen), keyOpts);
   keymap.bind("c", guard(handlers.onCycleSubtitle), keyOpts);
+  if (handlers.onToggleControls) {
+    keymap.bind("h", guard(handlers.onToggleControls), keyOpts);
+  }
   keymap.bind("[", guard(() => handlers.onStepRate(-1)), keyOpts);
   keymap.bind("]", guard(() => handlers.onStepRate(1)), keyOpts);
   keymap.bind(

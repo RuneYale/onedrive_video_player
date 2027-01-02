@@ -8,12 +8,14 @@
 import { Scroll, View, computed, keymap, signal } from "nsh";
 import type { ContextMenuEvent, InputRef } from "nsh";
 import { AlertDialog } from "nsh/base";
-import { Menu, focusedWindow } from "nsh/desktop";
+import { Menu } from "nsh/desktop";
 import { formatRelativeTimeLocalized, t } from "../i18n";
+import { isDesktopPlatform, isDesktopPlayerWindowFocused } from "../utils/platform";
 import type { RecentPlayItem } from "../models/playback";
 import { playbackStore } from "../stores/playbackStore";
 import { formatDuration } from "../utils/format";
-import { SHair, SSpace, palette } from "../theme/smartisan";
+import { SSpace } from "../theme/smartisan";
+import { tonal } from "../theme/liquidGlass";
 import {
   SIconButton,
   SSecondaryButton,
@@ -46,36 +48,38 @@ export function RecentPage(props: RecentPageProps) {
   const query = signal("");
   let searchRef: InputRef | null = null;
 
-  keymap.bind(
-    "mod+f",
-    () => {
-      if (
-        props.active === false ||
-        props.modalOpen ||
-        (focusedWindow()?.id ?? "").startsWith("player")
-      )
-        return;
-      searchRef?.focus();
-    },
-    { when: "always" },
-  );
+  if (isDesktopPlatform()) {
+    keymap.bind(
+      "mod+f",
+      () => {
+        if (
+          props.active === false ||
+          props.modalOpen ||
+          isDesktopPlayerWindowFocused()
+        )
+          return;
+        searchRef?.focus();
+      },
+      { when: "always" },
+    );
 
-  keymap.bind(
-    "escape",
-    () => {
-      if (
-        props.active === false ||
-        props.modalOpen ||
-        (focusedWindow()?.id ?? "").startsWith("player")
-      )
-        return;
-      if (query().length > 0) {
-        query.set("");
-        searchRef?.blur();
-      }
-    },
-    { when: "always" },
-  );
+    keymap.bind(
+      "escape",
+      () => {
+        if (
+          props.active === false ||
+          props.modalOpen ||
+          isDesktopPlayerWindowFocused()
+        )
+          return;
+        if (query().length > 0) {
+          query.set("");
+          searchRef?.blur();
+        }
+      },
+      { when: "always" },
+    );
+  }
 
   const filtered = computed<RecentPlayItem[]>(() => {
     const q = query().trim().toLowerCase();
@@ -87,8 +91,9 @@ export function RecentPage(props: RecentPageProps) {
   });
 
   const gridColumns = computed<number>(() => {
-    const avail = Math.max(420, contentWidth() - SSpace.md * 2);
-    return Math.max(2, Math.min(5, Math.floor((avail + SSpace.sm) / 256)));
+    const raw = contentWidth() - SSpace.md * 2;
+    if (raw < 420) return 1;
+    return Math.max(2, Math.min(5, Math.floor((raw + SSpace.sm) / 256)));
   });
 
   async function confirmClearAll() {
@@ -133,7 +138,7 @@ export function RecentPage(props: RecentPageProps) {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: palette().page, minWidth: 0 }}>
+    <View style={{ flex: 1, backgroundColor: tonal().page, minWidth: 0 }}>
       {/* Unified 48px Top Toolbar */}
       <SPageHeader>
         <SPageTitle
@@ -220,21 +225,24 @@ export function RecentPage(props: RecentPageProps) {
                     onContextMenu={(e) => showContextMenu(entry(), e)}
                   >
                     <SMediaStage kind="video" thumbnailUrl={entry().thumbnailUrl}>
-                      {/* Play Circle Overlay */}
+                      {/* Native Liquid Glass Play Circle Overlay */}
                       <View
                         style={{
                           position: "absolute",
-                          width: 36,
-                          height: 36,
-                          borderRadius: 18,
-                          backgroundColor: "rgba(11, 11, 15, 0.66)",
-                          borderWidth: SHair.base,
-                          borderColor: "rgba(255, 255, 255, 0.24)",
+                          width: 40,
+                          height: 40,
+                          borderRadius: 20,
+                          glassEffect: "clear interactive",
+                          glassTintColor: "rgba(18, 20, 28, 0.48)",
+                          backdropFilter: "blur(12px) saturate(180%)",
+                          backgroundColor: "rgba(18, 20, 28, 0.48)",
+                          boxShadow:
+                            "inset 0 1px 0.6px rgba(255, 255, 255, 0.42), 0 6px 18px rgba(0, 0, 0, 0.36)",
                           alignItems: "center",
                           justifyContent: "center",
                         }}
                       >
-                        <SGlyph name="play" size={14} color="#FFFFFF" />
+                        <SGlyph name="play" size={15} color="#FFFFFF" />
                       </View>
                       <SMediaBadge corner="bottomRight" text={timeBadge()} />
                       <SProgressRail ratio={ratio()} />

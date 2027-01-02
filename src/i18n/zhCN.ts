@@ -158,6 +158,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "settings.shortcutMute": "静音 / 取消静音",
   "settings.shortcutFullscreen": "切换全屏",
   "settings.shortcutCycleSub": "循环切换字幕轨道",
+  "settings.shortcutToggleControls": "显示 / 隐藏操作栏",
   "settings.shortcutRate": "降低 / 提高播放速度",
   "settings.shortcutTabs": "切换浏览 / 最近播放 / 设置",
   "settings.shortcutSearch": "聚焦搜索筛选框",
@@ -223,6 +224,7 @@ export const zhCN: Record<TranslationKey, string> = {
 
   // Player & Controls
   "player.backToLibrary": "返回媒体库",
+  "player.hideControls": "隐藏操作栏 (H)",
   "player.subtitleAppearance": "字幕样式",
   "player.togglePlaylist": "展开 / 收起播放列表",
   "player.preparingStream": "正在准备视频流…",
@@ -285,4 +287,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "error.deviceCodeExpired": "设备码已过期，请重新获取。",
   "error.deviceCodeDenied": "登录授权已被拒绝。",
   "error.unknown": "发生未知错误，请稍后重试。",
+
+  // Mobile-First Additions
+  "login.openBrowserAndSignIn": "复制验证码并打开浏览器",
+  "login.autoCopiedHint": "验证码已自动复制，跳转微软页面后直接粘贴即可完成授权",
+  "mobile.sortTitle": "排序方式",
+  "mobile.actionsTitle": "视频操作",
 };

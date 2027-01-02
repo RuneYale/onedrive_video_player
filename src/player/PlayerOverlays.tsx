@@ -87,6 +87,7 @@ export interface PlayerOverlaysProps {
   onTogglePlaylist: () => void;
   onSelectPlaylistItem: (item: DriveItem) => void;
   onOpenSubtitleStyle: () => void;
+  onHideControls?: () => void;
 }
 
 export function PlayerOverlays(props: PlayerOverlaysProps) {
@@ -108,27 +109,34 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
       }}
     >
       {/* Top Translucent Gradient Bar */}
-      <If when={props.visible}>
-        <View
-          onMouseEnter={() => props.onHoverBarChange(true)}
-          onMouseLeave={() => props.onHoverBarChange(false)}
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: rightInset(),
-            paddingHorizontal: 18,
-            paddingTop: 14,
-            paddingBottom: 28,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 12,
-            backgroundImage:
-              "linear-gradient(180deg, rgba(11,11,15,0.88) 0%, rgba(11,11,15,0.44) 64%, rgba(11,11,15,0) 100%)",
-            zIndex: 15,
-          }}
-        >
+      <View
+        onMouseEnter={() => {
+          if (props.visible) props.onHoverBarChange(true);
+        }}
+        onMouseLeave={() => props.onHoverBarChange(false)}
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: rightInset(),
+          paddingHorizontal: 18,
+          paddingTop: 14,
+          paddingBottom: 28,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+          backgroundImage:
+            "linear-gradient(180deg, rgba(11,11,15,0.88) 0%, rgba(11,11,15,0.44) 64%, rgba(11,11,15,0) 100%)",
+          zIndex: 15,
+          opacity: props.visible ? 1 : 0,
+          transform: props.visible ? "translateY(0px)" : "translateY(-10px)",
+          pointerEvents: props.visible ? "auto" : "none",
+          transitionProperty: "opacity, transform",
+          transitionDuration: 220,
+          transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
+        }}
+      >
           <View
             style={{
               flexDirection: "row",
@@ -185,6 +193,16 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
           </View>
 
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <If when={props.onHideControls}>
+              <SIconButton
+                icon="eyeSlash"
+                label={t("player.hideControls")}
+                dark
+                size={32}
+                iconSize={15}
+                onPress={() => props.onHideControls?.()}
+              />
+            </If>
             <SIconButton
               icon="sliders"
               label={t("player.subtitleAppearance")}
@@ -236,7 +254,6 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
             </If>
           </View>
         </View>
-      </If>
 
       {/* Center Buffering Indicator */}
       <If when={(props.buffering || props.loadingStream) && !props.error}>
@@ -398,25 +415,39 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
         )}
       </If>
 
-      {/* Bottom Translucent Gradient Controls Bar */}
-      <If when={props.visible}>
-        <View
-          onMouseEnter={() => props.onHoverBarChange(true)}
-          onMouseLeave={() => props.onHoverBarChange(false)}
-          style={{
-            position: "absolute",
-            left: 0,
-            right: rightInset(),
-            bottom: 0,
-            paddingHorizontal: 18,
-            paddingTop: 28,
-            paddingBottom: 14,
-            gap: 8,
-            backgroundImage:
-              "linear-gradient(0deg, rgba(11,11,15,0.94) 0%, rgba(11,11,15,0.68) 62%, rgba(11,11,15,0) 100%)",
-            zIndex: 15,
-          }}
-        >
+      {/* Bottom Floating Native Liquid Glass Controls Dock */}
+      <View
+        onMouseEnter={() => {
+          if (props.visible) props.onHoverBarChange(true);
+        }}
+        onMouseLeave={() => props.onHoverBarChange(false)}
+        style={{
+          position: "absolute",
+          left: 16,
+          right: rightInset() + 16,
+          bottom: 16,
+          borderRadius: 22,
+          borderCurve: "continuous",
+          glassEffect: "regular interactive",
+          glassTintColor: "rgba(18, 20, 28, 0.62)",
+          backgroundColor: "rgba(18, 20, 28, 0.62)",
+          boxShadow:
+            "0 0 0 0.7px rgba(0, 0, 0, 0.45), inset 0 1px 0.6px rgba(255, 255, 255, 0.24), inset 0 -0.8px 0.6px rgba(255, 255, 255, 0.08), 0 14px 36px rgba(0, 0, 0, 0.48)",
+          paddingHorizontal: 18,
+          paddingTop: 28,
+          paddingBottom: 14,
+          gap: 8,
+          backgroundImage:
+            "linear-gradient(0deg, rgba(11,11,15,0.94) 0%, rgba(11,11,15,0.68) 62%, rgba(11,11,15,0) 100%)",
+          zIndex: 15,
+          opacity: props.visible ? 1 : 0,
+          transform: props.visible ? "translateY(0px)" : "translateY(14px)",
+          pointerEvents: props.visible ? "auto" : "none",
+          transitionProperty: "opacity, transform",
+          transitionDuration: 220,
+          transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
+        }}
+      >
           <PlayerSeekBar
             position={props.position}
             duration={props.duration}
@@ -584,7 +615,6 @@ export function PlayerOverlays(props: PlayerOverlaysProps) {
             </View>
           </View>
         </View>
-      </If>
 
       {/* Right-Side 300px Playlist Drawer */}
       <If when={props.playlistOpen && hasPlaylist()}>

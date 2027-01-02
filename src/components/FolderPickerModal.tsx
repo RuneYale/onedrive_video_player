@@ -11,6 +11,7 @@ import { localizeAppError, t } from "../i18n";
 import type { DriveItem } from "../models/drive";
 import { driveStore } from "../stores/driveStore";
 import { SHair, SRadii, palette } from "../theme/smartisan";
+import { isMobilePlatform } from "../utils/platform";
 import { SIconButton, SPrimaryButton, SSecondaryButton, SStateView } from "./SControls";
 import { SGlyph } from "./SGlyph";
 
@@ -130,15 +131,15 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
         flex: 1,
         alignItems: "center",
         justifyContent: "center",
-        padding: 24,
+        padding: isMobilePlatform() ? 12 : 24,
       }}
     >
       <View
         style={{
-          width: 560,
+          width: isMobilePlatform() ? "100%" : 560,
           maxWidth: "100%",
-          height: 500,
-          maxHeight: "86%",
+          height: isMobilePlatform() ? "82%" : 500,
+          maxHeight: "88%",
           backgroundColor: palette().card,
           borderRadius: SRadii.xl,
           borderWidth: SHair.base,

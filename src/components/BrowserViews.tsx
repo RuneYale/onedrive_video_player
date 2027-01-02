@@ -22,7 +22,9 @@ import {
   SType,
   palette,
 } from "../theme/smartisan";
+import { GRadii, SPRING_SNAPPY, tonal } from "../theme/liquidGlass";
 import { SGlyph } from "./SGlyph";
+import { ShapeBadge } from "./LiquidGlass";
 import {
   SMediaBadge,
   SMediaCaption,
@@ -30,6 +32,103 @@ import {
   SMediaStage,
   SProgressRail,
 } from "./SMedia";
+
+// ============================================================================
+// Compact Horizontal Folder Card (Separates folders from 16:9 video posters)
+// ============================================================================
+
+export interface FolderGridCardProps {
+  item: DriveItem;
+  onPress: () => void;
+}
+
+export function FolderGridCard(props: FolderGridCardProps) {
+  let prefetchTimer: number | undefined;
+  const cancelPrefetch = () => {
+    if (prefetchTimer !== undefined) {
+      clearTimeout(prefetchTimer);
+      prefetchTimer = undefined;
+    }
+  };
+  cleanup(cancelPrefetch);
+
+  const schedulePrefetch = () => {
+    cancelPrefetch();
+    const targetId = props.item.id;
+    prefetchTimer = setTimeout(() => {
+      prefetchTimer = undefined;
+      driveStore.prefetchFolder(targetId);
+    }, FOLDER_PREFETCH_DEBOUNCE_MS);
+  };
+
+  const meta = () => {
+    const modified = props.item.lastModified
+      ? formatRelativeTimeLocalized(props.item.lastModified)
+      : null;
+    return modified ? `${t("common.folder")} · ${modified}` : t("common.folder");
+  };
+
+  return (
+    <View
+      role="button"
+      accessibilityLabel={props.item.name}
+      onPress={props.onPress}
+      onMouseEnter={schedulePrefetch}
+      onMouseLeave={cancelPrefetch}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 11,
+        borderRadius: GRadii.md,
+        borderCurve: "continuous",
+        backgroundColor: tonal().card,
+        boxShadow: palette().cardShadow,
+        cursor: "pointer",
+        transitionProperty: "background-color, transform, box-shadow",
+        transitionTimingFunction: SPRING_SNAPPY,
+      }}
+      hoverStyle={{
+        backgroundColor: tonal().block,
+        boxShadow: palette().cardShadowHover,
+        transform: "translateY(-1px)",
+      }}
+      activeStyle={{
+        backgroundColor: tonal().inset,
+        transform: "scale(0.985)",
+      }}
+    >
+      <ShapeBadge icon="folder" tone="tint" size={38} iconSize={18} />
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text
+          style={{
+            fontSize: 13.5,
+            fontWeight: "600",
+            color: tonal().onSurface,
+            numberOfLines: 1,
+            textOverflow: "ellipsis",
+            userSelect: "none",
+          }}
+        >
+          {props.item.name}
+        </Text>
+        <Text
+          style={{
+            fontSize: 11.5,
+            color: tonal().muted,
+            numberOfLines: 1,
+            textOverflow: "ellipsis",
+            userSelect: "none",
+          }}
+        >
+          {meta()}
+        </Text>
+      </View>
+      <SGlyph name="caretRight" size={13} color={tonal().muted} />
+    </View>
+  );
+}
 
 // ============================================================================
 // Adaptive 16:9 Grid Card (Folder & Video)
@@ -198,10 +297,9 @@ export function BrowserListTable(props: BrowserListTableProps) {
       <View
         style={{
           flex: 1,
-          backgroundColor: palette().card,
-          borderRadius: SRadii.lg,
-          borderWidth: SHair.thin,
-          borderColor: palette().border,
+          backgroundColor: tonal().card,
+          borderRadius: GRadii.lg,
+          borderCurve: "continuous",
           boxShadow: palette().cardShadow,
           overflow: "hidden",
         }}
@@ -212,11 +310,9 @@ export function BrowserListTable(props: BrowserListTableProps) {
             flexDirection: "row",
             alignItems: "center",
             gap: SSpace.sm,
-            height: 36,
+            height: 40,
             paddingHorizontal: SSpace.md,
-            backgroundColor: palette().dialogHeader,
-            borderBottomWidth: SHair.thin,
-            borderBottomColor: palette().border,
+            backgroundColor: tonal().block,
           }}
         >
           <SortColumnHeader field="name" label={t("browser.sortName")} />

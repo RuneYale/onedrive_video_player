@@ -5,12 +5,14 @@
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
-import { Clipboard, Text, View, signal } from "nsh";
+import { Clipboard, Scroll, Text, View, signal } from "nsh";
+import { Alert, Spinner } from "ely/shadcn";
 import { AppInfo } from "../config/app";
 import { type LocaleCode, localizeAppError, t } from "../i18n";
 import { authStore } from "../stores/authStore";
 import { localeStore } from "../stores/localeStore";
 import { SHair, SRadii, palette } from "../theme/smartisan";
+import { isCompactLayout, safeBottomInset, safeTopInset } from "../utils/platform";
 import { DesktopTitleBar } from "../components/DesktopTitleBar";
 import {
   SPrimaryButton,
@@ -110,21 +112,25 @@ export function LoginPage() {
     >
       <DesktopTitleBar title={t("app.name")} />
 
-      <View
-        style={{
-          flex: 1,
+      <Scroll
+        style={{ flex: 1, width: "100%" }}
+        contentStyle={{
+          flexGrow: 1,
           alignItems: "center",
           justifyContent: "center",
-          padding: 28,
+          paddingTop: isCompactLayout() ? Math.max(20, safeTopInset() + 12) : 28,
+          paddingBottom: isCompactLayout() ? Math.max(24, safeBottomInset() + 12) : 28,
+          paddingLeft: isCompactLayout() ? 16 : 28,
+          paddingRight: isCompactLayout() ? 16 : 28,
         }}
       >
-        {/* Two-column Smartisan Desktop Sign-in Card */}
+        {/* Adaptive Smartisan Sign-in Card (two-column on desktop, stacked on mobile) */}
         <View
           style={{
-            width: 820,
+            width: isCompactLayout() ? "100%" : 820,
             maxWidth: "100%",
-            minHeight: 450,
-            flexDirection: "row",
+            minHeight: isCompactLayout() ? undefined : 450,
+            flexDirection: isCompactLayout() ? "column" : "row",
             backgroundColor: palette().card,
             borderRadius: SRadii.xl,
             borderWidth: SHair.base,
@@ -133,11 +139,11 @@ export function LoginPage() {
             overflow: "hidden",
           }}
         >
-          {/* Left Brand Column (separated by surface tone alone, no redundant divider) */}
+          {/* Brand Column / Top Header */}
           <View
             style={{
-              width: 332,
-              padding: 32,
+              width: isCompactLayout() ? "100%" : 332,
+              padding: isCompactLayout() ? 22 : 32,
               backgroundColor: palette().pageStripe,
               justifyContent: "space-between",
               gap: 24,
@@ -273,30 +279,10 @@ export function LoginPage() {
 
                   <If when={authStore.error()}>
                     {(err) => (
-                      <View
-                        style={{
-                          flexDirection: "row",
-                          alignItems: "flex-start",
-                          gap: 10,
-                          padding: 12,
-                          borderRadius: SRadii.md,
-                          backgroundColor: palette().redTint,
-                          borderWidth: SHair.base,
-                          borderColor: palette().red,
-                        }}
-                      >
-                        <SGlyph name="warningCircle" size={16} color={palette().red} />
-                        <Text
-                          style={{
-                            flex: 1,
-                            fontSize: 12.5,
-                            lineHeight: 18,
-                            color: palette().red,
-                          }}
-                        >
-                          {localizeAppError(err())}
-                        </Text>
-                      </View>
+                      <Alert
+                        title={localizeAppError(err())}
+                        variant="destructive"
+                      />
                     )}
                   </If>
 
@@ -428,7 +414,7 @@ export function LoginPage() {
                     }}
                   >
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                      <SGlyph name="loading" size={14} color={palette().accent} spin />
+                      <Spinner label={t("login.waitingConfirm")} size="small" />
                       <Text
                         style={{
                           fontSize: 12.5,
@@ -450,7 +436,7 @@ export function LoginPage() {
             </If>
           </View>
         </View>
-      </View>
+      </Scroll>
     </View>
   );
 }

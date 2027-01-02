@@ -1,9 +1,11 @@
 /**
- * [INPUT]: self-contained playback resume, recent-play, and library root folder types
- * [OUTPUT]: exports PlaybackProgressEntry, RecentPlayItem, SelectedFolder, PLAYBACK_FINISHED_THRESHOLD, PLAYBACK_MIN_SAVE_SECONDS, getProgressFraction, and isPlaybackFinished
- * [POS]: models/ watch-progress and selected library root domain primitives shared by persistence services and stores
+ * [INPUT]: depends on DriveItem from ./drive; self-contained playback resume, recent-play, launch request, and library root folder types
+ * [OUTPUT]: exports PlaybackProgressEntry, RecentPlayItem, SelectedFolder, PlayerLaunchRequest, PLAYBACK_FINISHED_THRESHOLD, PLAYBACK_MIN_SAVE_SECONDS, getProgressFraction, and isPlaybackFinished
+ * [POS]: models/ watch-progress, playback launch contract, and selected library root domain primitives shared by persistence services, stores, and both desktop/mobile shells
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
+
+import type { DriveItem } from "./drive";
 
 // ============================================================================
 // Playback Progress & Recent Play Models
@@ -33,6 +35,14 @@ export interface RecentPlayItem extends PlaybackProgressEntry {
 export interface SelectedFolder {
   id: string;
   name: string;
+}
+
+/** Cross-platform request payload for launching a video playback session. */
+export interface PlayerLaunchRequest {
+  video: DriveItem;
+  playlist: DriveItem[];
+  allFolderItems: DriveItem[];
+  startFromBeginning?: boolean;
 }
 
 // ============================================================================

@@ -7,13 +7,20 @@
 
 import { Text, View, cleanup, linkedSignal, mount } from "nsh";
 import { Window, type WindowRef } from "nsh/desktop";
+import { Spinner } from "ely/shadcn";
 import { t } from "./src/i18n";
 import { DesktopTitleBar } from "./src/components/DesktopTitleBar";
 import { ToastHost } from "./src/components/SControls";
 import { SGlyph } from "./src/components/SGlyph";
-import { DesktopShell, type PlayerLaunchRequest } from "./src/pages/DesktopShell";
+import { DesktopShell } from "./src/pages/DesktopShell";
 import { LoginPage } from "./src/pages/LoginPage";
+import { MobileLoginPage } from "./src/pages/MobileLoginPage";
+import { MobilePlayerPage } from "./src/pages/MobilePlayerPage";
+import { MobileShell } from "./src/pages/MobileShell";
 import { PlayerPage } from "./src/pages/PlayerPage";
+import type { PlayerLaunchRequest } from "./src/models/playback";
+import { probeMpvRuntime } from "./src/services/nativeBridge";
+import { isDesktopPlatform, safeTopInset } from "./src/utils/platform";
 import { authStore } from "./src/stores/authStore";
 import { desktopUiStore } from "./src/stores/desktopUiStore";
 import { driveStore } from "./src/stores/driveStore";
@@ -22,6 +29,7 @@ import { localeStore } from "./src/stores/localeStore";
 import { playbackStore } from "./src/stores/playbackStore";
 import { subtitleStyleStore } from "./src/stores/subtitleStyleStore";
 import { ensureGlyphFont } from "./src/theme/glyphs";
+import { initShadcnTheme, shadcnThemeStore, uiColors } from "./src/theme/shadcn";
 import { SHair, SRadii, palette } from "./src/theme/smartisan";
 
 /**
@@ -72,7 +80,7 @@ function CheckingSplash() {
           <SGlyph name="film" size={26} color="#FFFFFF" />
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <SGlyph name="loading" size={14} color={palette().accent} spin />
+          <Spinner label={t("app.restoringSession")} size="small" />
           <Text
             style={{
               fontSize: 13.5,
@@ -94,7 +102,7 @@ function Root() {
   let nextLaunchId = 0;
   const playerWindows = new Map<string, WindowRef>();
 
-  // Closes all standalone player windows whenever authStore.phase() changes
+  // Closes all standalone player windows (or mobile player) whenever authStore.phase() changes
   // (sign-out or session expiry) without writing a signal inside an effect.
   const playerSessions = linkedSignal<ActivePlayerSession[]>(() => {
     void authStore.phase();
@@ -102,12 +110,21 @@ function Root() {
     return [];
   });
 
+  const mobilePlayer = linkedSignal<ActivePlayerSession | null>(() => {
+    void authStore.phase();
+    return null;
+  });
+
   cleanup(() => {
     void subtitleStyleStore.flush();
   });
 
+  void initShadcnTheme();
   void ensureGlyphFont().catch(() => {});
+  // Warm up libmpv and local 10-worker Range proxy at launch so first playback starts immediately.
+  void probeMpvRuntime().catch(() => {});
   void Promise.allSettled([
+    shadcnThemeStore.load(),
     localeStore.load(),
     desktopUiStore.load(),
     subtitleStyleStore.load(),
@@ -170,15 +187,57 @@ function Root() {
     focusPlayerWindow(oldest.windowId);
   }
 
+  function openMobilePlayer(req: PlayerLaunchRequest) {
+    nextLaunchId += 1;
+    mobilePlayer.set({
+      ...req,
+      windowId: "mobile-player",
+      launchId: nextLaunchId,
+    });
+  }
+
   function renderMainScreen() {
     const phase = authStore.phase();
     if (phase === "checking") {
       return <CheckingSplash />;
     }
     if (phase !== "signedIn") {
-      return <LoginPage />;
+      return isDesktopPlatform() ? <LoginPage /> : <MobileLoginPage />;
+    }
+    if (!isDesktopPlatform()) {
+      const activeMobile = mobilePlayer();
+      if (activeMobile) {
+        return (
+          <MobilePlayerPage
+            launchId={activeMobile.launchId}
+            initialVideo={activeMobile.video}
+            playlist={activeMobile.playlist}
+            allFolderItems={activeMobile.allFolderItems}
+            startFromBeginning={activeMobile.startFromBeginning}
+            onClose={() => mobilePlayer.set(null)}
+          />
+        );
+      }
+      return <MobileShell onOpenPlayer={openMobilePlayer} />;
     }
     return <DesktopShell onOpenPlayer={openPlayerWindow} />;
+  }
+
+  if (!isDesktopPlatform()) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          width: "100%",
+          height: "100%",
+          backgroundColor: uiColors().background,
+          paddingTop: authStore.phase() === "checking" ? safeTopInset() : 0,
+        }}
+      >
+        {renderMainScreen()}
+        <ToastHost />
+      </View>
+    );
   }
 
   return (
@@ -189,7 +248,7 @@ function Root() {
         titleBar={{ style: "hidden", height: 38, controls: "app" }}
         defaultSize={{ width: 1240, height: 800 }}
         minSize={{ width: 920, height: 600 }}
-        restoreBounds={true}
+        restoreBounds={false}
       >
         {() => (
           <View
@@ -221,7 +280,7 @@ function Root() {
             titleBar={{ style: "hidden", height: 38, controls: "app" }}
             defaultSize={{ width: 1120, height: 670 }}
             minSize={{ width: 640, height: 400 }}
-            restoreBounds={session().windowId === "player-1"}
+            restoreBounds={false}
           >
             {() => (
               <PlayerPage
@@ -230,6 +289,11 @@ function Root() {
                 playlist={session().playlist}
                 allFolderItems={session().allFolderItems}
                 startFromBeginning={session().startFromBeginning}
+                persistPlacementKey={
+                  session().windowId === "player-1"
+                    ? "odvp_player_window_placement_v1"
+                    : undefined
+                }
                 onClose={() => closePlayerWindow(session().windowId)}
               />
             )}
