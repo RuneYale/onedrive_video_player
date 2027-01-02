@@ -1,12 +1,11 @@
 /**
- * [INPUT]: depends on colorScheme, signal, token from nsh; depends on Themes from ely/shadcn; depends on nshStorageAdapter from ../services/storageAdapter
+ * [INPUT]: depends on colorScheme, setColorScheme, signal, token from nsh; depends on nshStorageAdapter from ../services/storageAdapter
  * [OUTPUT]: exports ThemePresetId, ThemePresetMeta, THEME_PRESETS, shadcnThemeStore, initShadcnTheme, uiColors, uiAlpha, and uiRounded
- * [POS]: theme/ runtime theme controller powering ELY NSH Shadcn (ely-nsh-shadcn) components with persistent user theme switching and reactive NSH design tokens
+ * [POS]: theme/ runtime theme controller powering nsh-ui components with persistent user appearance/preset switching and reactive NSH design tokens
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
 import { colorScheme, setColorScheme, signal, token } from "nsh";
-import { Themes } from "ely/shadcn";
 import { nshStorageAdapter } from "../services/storageAdapter";
 
 const THEME_STORAGE_KEY = "odvp_ely_theme_v1";
@@ -66,19 +65,11 @@ function applyAppearance(mode: AppearanceMode): void {
   }
 }
 
-async function applyElyTheme(id: ThemePresetId): Promise<void> {
-  try {
-    await Themes.set(id);
-  } catch {
-    // Ignore when running outside the native ELY host (e.g. unit tests).
-  }
-}
-
-/** Applies the default ELY NSH Shadcn theme (nsh.json "theme" already provides frame-0 tokens). */
+/** Initializes runtime theme state (nsh.json "theme" provides frame-0 tokens for nsh-ui). */
 export function initShadcnTheme(): Promise<void> {
   if (initialized) return Promise.resolve();
   initialized = true;
-  return applyElyTheme(activePreset());
+  return Promise.resolve();
 }
 
 export const shadcnThemeStore = {
@@ -98,7 +89,6 @@ export const shadcnThemeStore = {
       }
       if (isThemePresetId(savedTheme)) {
         activePreset.set(savedTheme);
-        await applyElyTheme(savedTheme);
       }
     } catch {
       // Fall back silently to defaults.
@@ -107,7 +97,6 @@ export const shadcnThemeStore = {
 
   async setPreset(next: ThemePresetId): Promise<void> {
     activePreset.set(next);
-    await applyElyTheme(next);
     try {
       await nshStorageAdapter.setItem(THEME_STORAGE_KEY, next);
     } catch {
@@ -150,6 +139,22 @@ export interface UiColorTokens {
   readonly input: string;
   readonly ring: string;
   readonly overlay: string;
+  readonly stageSurface: string;
+  readonly stagePanel: string;
+  readonly stagePill: string;
+  readonly stagePillHover: string;
+  readonly stagePillActive: string;
+  readonly stageBorder: string;
+  readonly stageDivider: string;
+  readonly stageText: string;
+  readonly stageTextHigh: string;
+  readonly stageTextMuted: string;
+  readonly stageTextSubtle: string;
+  readonly stageAccentTint: string;
+  readonly stageAccentTintHover: string;
+  readonly stageAccentBorder: string;
+  readonly stageEmblemBg: string;
+  readonly stageEmblemFg: string;
 }
 
 function readColorToken(name: string, fallbackLight: string, fallbackDark: string): string {
@@ -190,6 +195,22 @@ export function uiColors(): UiColorTokens {
     input: readColorToken("input", "#e5e5e5", "#ffffff26"),
     ring: readColorToken("ring", "#2a2a2a", "#b0b0b0"),
     overlay: readColorToken("overlay", "#00000080", "#00000080"),
+    stageSurface: readColorToken("stage-surface", "#0b0b0f", "#0b0b0f"),
+    stagePanel: readColorToken("stage-panel", "#101016f5", "#101016f5"),
+    stagePill: readColorToken("stage-pill", "#ffffff1f", "#ffffff1f"),
+    stagePillHover: readColorToken("stage-pill-hover", "#ffffff29", "#ffffff29"),
+    stagePillActive: readColorToken("stage-pill-active", "#ffffff3d", "#ffffff3d"),
+    stageBorder: readColorToken("stage-border", "#ffffff1a", "#ffffff1a"),
+    stageDivider: readColorToken("stage-divider", "#ffffff14", "#ffffff14"),
+    stageText: readColorToken("stage-text", "#ffffff", "#ffffff"),
+    stageTextHigh: readColorToken("stage-text-high", "#ffffffeb", "#ffffffeb"),
+    stageTextMuted: readColorToken("stage-text-muted", "#ffffffb8", "#ffffffb8"),
+    stageTextSubtle: readColorToken("stage-text-subtle", "#ffffff73", "#ffffff73"),
+    stageAccentTint: readColorToken("stage-accent-tint", "#5b87eb38", "#5b87eb38"),
+    stageAccentTintHover: readColorToken("stage-accent-tint-hover", "#5b87eb47", "#5b87eb47"),
+    stageAccentBorder: readColorToken("stage-accent-border", "#5b87eb73", "#5b87eb73"),
+    stageEmblemBg: readColorToken("stage-emblem-bg", "#adc6ff38", "#adc6ff38"),
+    stageEmblemFg: readColorToken("stage-emblem-fg", "#adc6ff", "#adc6ff"),
   };
 }
 

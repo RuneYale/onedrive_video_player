@@ -1,13 +1,14 @@
 /**
- * [INPUT]: depends on Text, View, StyleProp, TextStyle from nsh; depends on GLYPH_FONT_FAMILY, SGlyphs, SGlyphName, and palette from ../theme/
- * [OUTPUT]: exports SGlyph icon component and SSpinner geometric circular loading indicator
+ * [INPUT]: depends on View, StyleProp, TextStyle from nsh; depends on Icon from nsh-icon; depends on SGlyphs, SGlyphName, and palette from ../theme/
+ * [OUTPUT]: exports SGlyph icon component (backed by nsh-icon vector SVGs) and SSpinner geometric circular loading indicator
  * [POS]: sole vector-glyph & spinner renderer in src/components/, used across navigation, toolbars, cards, and player controls
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
-import { Text, View } from "nsh";
+import { View } from "nsh";
 import type { StyleProp, TextStyle } from "nsh";
-import { GLYPH_FONT_FAMILY, SGlyphs, type SGlyphName } from "../theme/glyphs";
+import { Icon } from "nsh-icon";
+import { SGlyphs, type SGlyphName } from "../theme/glyphs";
 import { palette } from "../theme/smartisan";
 
 export interface SSpinnerProps {
@@ -85,47 +86,37 @@ export function SSpinner(props: SSpinnerProps) {
 
 export function SGlyph(props: SGlyphProps) {
   const box = () => props.size ?? 16;
+  const fg = () => props.color ?? palette().icon;
 
   return (
     <If
       when={props.name === "loading"}
       else={
         <View
-          style={{
-            width: box(),
-            height: box(),
-            flexShrink: 0,
-            alignItems: "center",
-            justifyContent: "center",
-            transformOrigin: "50% 50%",
-            animationName: props.spin ? "spin" : "none",
-            animationDuration: "850ms",
-            animationIterationCount: "infinite",
-            animationTimingFunction: "linear",
-          }}
+          style={[
+            {
+              width: box(),
+              height: box(),
+              flexShrink: 0,
+              alignItems: "center",
+              justifyContent: "center",
+              color: fg(),
+              transformOrigin: "50% 50%",
+              animationName: props.spin ? "spin" : "none",
+              animationDuration: "850ms",
+              animationIterationCount: "infinite",
+              animationTimingFunction: "linear",
+            },
+            props.style,
+          ]}
         >
-          <Text
-            allowFontScaling={false}
-            style={[
-              {
-                fontFamily: GLYPH_FONT_FAMILY,
-                fontSize: box(),
-                lineHeight: box(),
-                color: props.color ?? palette().icon,
-                textAlign: "center",
-                userSelect: "none",
-              },
-              props.style,
-            ]}
-          >
-            {SGlyphs[props.name]}
-          </Text>
+          <Icon icon={SGlyphs[props.name]} size={box()} />
         </View>
       }
     >
       <SSpinner
         size={box()}
-        color={props.color ?? palette().icon}
+        color={fg()}
         spin={props.spin ?? true}
       />
     </If>

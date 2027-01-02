@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on View, Text, computed, windowSize from nsh; depends on InputRef type from nsh; depends on Input from nsh/base; depends on t from ../i18n; depends on desktopUiStore from ../stores/desktopUiStore; depends on palette, SHair, SRadii, SSize, SSpace, SType from ../theme/smartisan; depends on SGlyph
+ * [INPUT]: depends on View, Text, computed, windowSize from nsh; depends on InputRef type from nsh; depends on Input from nsh/base; depends on Badge from nsh-ui; depends on t from ../i18n; depends on desktopUiStore from ../stores/desktopUiStore; depends on palette, SHair, SRadii, SSize, SSpace, SType from ../theme/smartisan; depends on SGlyph
  * [OUTPUT]: exports SPageHeader, SPageTitle, SSearchField, sidebarWidth, and contentWidth
  * [POS]: desktop page scaffolding in src/components/. The Browse, Recent, and Settings tabs take one toolbar height, one title style, and one search field from here, so tab switches never shift the layout. DesktopShell and the grid pages read sidebarWidth / contentWidth instead of repeating sidebar pixel widths.
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -8,7 +8,7 @@
 import { Text, View, computed, windowSize } from "nsh";
 import type { InputRef, JSX } from "nsh";
 import { Input } from "nsh/base";
-import { Badge } from "ely/shadcn";
+import { Badge } from "nsh-ui";
 import { t } from "../i18n";
 import { desktopUiStore } from "../stores/desktopUiStore";
 import { isDesktopPlatform } from "../utils/platform";
@@ -83,7 +83,7 @@ export function SPageTitle(props: SPageTitleProps) {
         {props.title}
       </Text>
       <If when={props.count !== undefined}>
-        <Badge label={String(props.count)} variant="secondary" size="small" />
+        <Badge variant="secondary">{String(props.count)}</Badge>
       </If>
     </View>
   );

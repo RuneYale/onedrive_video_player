@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on View, signal, computed, effect, cleanup from nsh; depends on currentWindow from nsh/desktop; depends on localizeAppError, t from ../i18n; depends on DriveItem, isVideoFile from ../models/drive; depends on isPlaybackFinished, PLAYBACK_MIN_SAVE_SECONDS from ../models/playback; depends on AudioChoice, MpvTrack, SubtitleChoiceGroups from ../models/subtitle; depends on graphService from ../services/graphService; depends on matchExternalSubtitles, buildSubtitleChoices, buildAudioChoices, SUBTITLE_AUTO_ID, audioChoiceId from ../services/subtitleService; depends on driveStore, playbackStore, subtitleStyleStore from ../stores/; depends on SGlyphName from ../theme/glyphs; depends on PLAYER_SURFACE from ../theme/smartisan; depends on bindWindowPlacement from ../utils/windowPlacement; depends on DesktopTitleBar, SubtitleStyleDialog, toastStore from ../components/; depends on MpvVideoView, createMpvCommands, PlayerOverlays, PLAYBACK_RATES, bindPlayerShortcutsAndMediaSession, createPlayerSubtitleController, persistPlaybackProgress, prefetchEpisodeResources, updateMediaSessionMetadata from ../player/
+ * [INPUT]: depends on View, signal, computed, effect, cleanup from nsh; depends on currentWindow from nsh/desktop; depends on localizeAppError, t from ../i18n; depends on DriveItem from ../models/drive; depends on AudioChoice, MpvTrack, SubtitleChoiceGroups from ../models/subtitle; depends on graphService from ../services/graphService; depends on matchExternalSubtitles, buildSubtitleChoices, buildAudioChoices, SUBTITLE_AUTO_ID, audioChoiceId from ../services/subtitleService; depends on driveStore, playbackStore, subtitleStyleStore from ../stores/; depends on SGlyphName from ../theme/glyphs; depends on PLAYER_SURFACE from ../theme/smartisan; depends on bindWindowPlacement from ../utils/windowPlacement; depends on DesktopTitleBar, SubtitleStyleDialog, toastStore from ../components/; depends on MpvVideoView, createMpvCommands, PlayerOverlays, extractSiblingVideos, pickSteppedRate, resolveResumeSeconds, bindPlayerShortcutsAndMediaSession, createPlayerSubtitleController, persistPlaybackProgress, prefetchEpisodeResources, updateMediaSessionMetadata from ../player/
  * [OUTPUT]: exports PlayerPage complete desktop video playback screen and state machine
  * [POS]: active playback screen in src/pages/, mounted by App.tsx when a video is launched from DesktopShell
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -9,8 +9,7 @@ import { View, cleanup, computed, effect, signal } from "nsh";
 import type { NativeComponentRef, PressEvent, WheelEvent } from "nsh";
 import { currentWindow, type WindowRef } from "nsh/desktop";
 import { localizeAppError, t } from "../i18n";
-import { isVideoFile, type DriveItem } from "../models/drive";
-import { PLAYBACK_MIN_SAVE_SECONDS, isPlaybackFinished } from "../models/playback";
+import type { DriveItem } from "../models/drive";
 import type { AudioChoice, MpvTrack, SubtitleChoiceGroups } from "../models/subtitle";
 import { graphService } from "../services/graphService";
 import {
@@ -30,7 +29,12 @@ import { DesktopTitleBar } from "../components/DesktopTitleBar";
 import { toastStore } from "../components/SControls";
 import { SubtitleStyleDialog } from "../components/SubtitleStyleStudio";
 import { MpvVideoView, createMpvCommands } from "../player/MpvVideoView";
-import { PLAYBACK_RATES, PlayerOverlays, type HudFeedback } from "../player/PlayerOverlays";
+import { PlayerOverlays, type HudFeedback } from "../player/PlayerOverlays";
+import {
+  extractSiblingVideos,
+  pickSteppedRate,
+  resolveResumeSeconds,
+} from "../player/playerLoadHelpers";
 import {
   persistPlaybackProgress,
   prefetchEpisodeResources,
@@ -269,9 +273,7 @@ export function PlayerPage(props: PlayerPageProps) {
       const siblings = await driveStore.listFolderOnce(vid.parentId);
       if (currentVideo().id !== vid.id || siblings.length === 0) return;
       folderItems.set(siblings);
-      const siblingVideos = siblings.filter(
-        (s) => !s.isFolder && isVideoFile(s.name),
-      );
+      const siblingVideos = extractSiblingVideos(siblings);
       if (siblingVideos.length > 0) {
         playlist.set(siblingVideos);
       }
@@ -324,19 +326,11 @@ export function PlayerPage(props: PlayerPageProps) {
       );
       if (seq !== openSeq) return;
 
-      let startSeconds = 0;
-      if (explicitResumeSeconds !== undefined) {
-        startSeconds = Math.max(0, explicitResumeSeconds);
-      } else if (!fromBeginning) {
-        const saved = playbackStore.getProgress(vid.id);
-        if (
-          saved &&
-          saved.position >= PLAYBACK_MIN_SAVE_SECONDS &&
-          !isPlaybackFinished(saved)
-        ) {
-          startSeconds = saved.position;
-        }
-      }
+      const startSeconds = resolveResumeSeconds(
+        vid.id,
+        fromBeginning,
+        explicitResumeSeconds,
+      );
 
       latestPosition = startSeconds;
       position.set(startSeconds);
@@ -375,12 +369,10 @@ export function PlayerPage(props: PlayerPageProps) {
     const nextFolderItems =
       props.allFolderItems.length > 0 ? props.allFolderItems : [nextVideo];
     const fromBeginning = Boolean(props.startFromBeginning);
-    void Promise.resolve().then(() => {
-      persistCurrentProgress();
-      playlist.set(nextPlaylist);
-      folderItems.set(nextFolderItems);
-      void openVideo(nextVideo, fromBeginning);
-    });
+    persistCurrentProgress();
+    playlist.set(nextPlaylist);
+    folderItems.set(nextFolderItems);
+    void openVideo(nextVideo, fromBeginning);
   });
 
   // ==========================================================================
@@ -469,21 +461,7 @@ export function PlayerPage(props: PlayerPageProps) {
   }
 
   function stepRate(delta: -1 | 1) {
-    const current = rate();
-    let bestIdx = 0;
-    let bestDist = Infinity;
-    PLAYBACK_RATES.forEach((r, idx) => {
-      const d = Math.abs(r - current);
-      if (d < bestDist) {
-        bestDist = d;
-        bestIdx = idx;
-      }
-    });
-    const nextIdx = Math.max(
-      0,
-      Math.min(PLAYBACK_RATES.length - 1, bestIdx + delta),
-    );
-    setPlaybackRate(PLAYBACK_RATES[nextIdx]);
+    setPlaybackRate(pickSteppedRate(rate(), delta));
   }
 
   function toggleFullscreen() {
@@ -628,6 +606,7 @@ export function PlayerPage(props: PlayerPageProps) {
 
       {/* Video Stage + Interactive Surface + Overlays */}
       <View
+        testID="player-stage"
         onMouseMove={handleStageMouseMove}
         onMouseLeave={handleStageMouseLeave}
         style={{

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: depends on View, Text, Scroll, signal from nsh; depends on AlertDialog from nsh/base; depends on Haptics from nsh/mobile; depends on Avatar, Badge, Button, Divider, HamburgerMenu from ely/shadcn; depends on AppInfo from ../config/app; depends on LocaleCode, t from ../i18n; depends on probeMpvRuntime from ../services/nativeBridge; depends on authStore, folderStore, localeStore from ../stores/; depends on uiColors from ../theme/shadcn; depends on ThemePresetSelector, SGlyph, SubtitleStyleStudio, toastStore from ../components/
- * [OUTPUT]: exports MobileSettingsPage ELY NSH Shadcn phone settings with HamburgerMenu drawer navigation (General / Subtitles / About)
+ * [INPUT]: depends on View, Text, Scroll, signal from nsh; depends on AlertDialog from nsh/base; depends on Haptics from nsh/mobile; depends on Avatar, Badge, Button, DropdownMenu, DropdownMenuItem, Separator from nsh-ui; depends on AppInfo from ../config/app; depends on LocaleCode, t from ../i18n; depends on probeMpvRuntime from ../services/nativeBridge; depends on authStore, folderStore, localeStore from ../stores/; depends on uiColors from ../theme/shadcn; depends on ThemePresetSelector, SGlyph, SubtitleStyleStudio, toastStore from ../components/
+ * [OUTPUT]: exports MobileSettingsPage nsh-ui phone settings with DropdownMenu section navigation (General / Subtitles / About)
  * [POS]: mobile settings tab in src/pages/, mounted inside MobileShell
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
@@ -8,7 +8,14 @@
 import { Scroll, Text, View, signal } from "nsh";
 import { AlertDialog } from "nsh/base";
 import { Haptics } from "nsh/mobile";
-import { Avatar, Badge, Button, Divider, HamburgerMenu } from "ely/shadcn";
+import {
+  Avatar,
+  Badge,
+  Button,
+  DropdownMenu,
+  DropdownMenuItem,
+  Separator,
+} from "nsh-ui";
 import { AppInfo } from "../config/app";
 import { type LocaleCode, t } from "../i18n";
 import { parseMpvProbeReport, probeMpvRuntime } from "../services/nativeBridge";
@@ -16,6 +23,7 @@ import { authStore } from "../stores/authStore";
 import { folderStore } from "../stores/folderStore";
 import { localeStore } from "../stores/localeStore";
 import { GRadii, liquidGlassStyle, tonal } from "../theme/liquidGlass";
+import { uiColors } from "../theme/shadcn";
 import { ShapeBadge } from "../components/LiquidGlass";
 import { ThemePresetSelector } from "../components/MediaCards";
 import { toastStore } from "../components/SControls";
@@ -107,7 +115,7 @@ export function MobileSettingsPage(props: MobileSettingsPageProps) {
               gap: 14,
             }}
           >
-            <Avatar name={displayName()} size="large" />
+            <Avatar name={displayName()} size="lg" />
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <Text
                 style={{
@@ -211,7 +219,7 @@ export function MobileSettingsPage(props: MobileSettingsPageProps) {
                 <SGlyph name="caretRight" size={14} color={tonal().muted} />
               </View>
 
-              <Divider />
+              <Separator />
 
               <View
                 onPress={toggleLocale}
@@ -244,19 +252,20 @@ export function MobileSettingsPage(props: MobileSettingsPageProps) {
                     {localeStore.locale() === "zh-CN" ? "简体中文" : "English"}
                   </Text>
                 </View>
-                <Badge label={t("common.change")} variant="outline" size="small" />
+                <Badge variant="outline">{t("common.change")}</Badge>
               </View>
             </View>
           </View>
 
           <Button
-            label={t("settings.signOut")}
-            icon="logOut"
             variant="destructive"
-            size="large"
+            size="lg"
             onPress={() => void confirmSignOut()}
             style={{ width: "100%" }}
-          />
+          >
+            <SGlyph name="signOut" size={16} color={uiColors().destructiveForeground} />
+            <Text>{t("settings.signOut")}</Text>
+          </Button>
         </View>
       </Scroll>
     );
@@ -298,9 +307,9 @@ export function MobileSettingsPage(props: MobileSettingsPageProps) {
               >
                 {t("app.name")}
               </Text>
-              <Badge label={`v${AppInfo.version}`} variant="outline" size="small" />
+              <Badge variant="outline">{`v${AppInfo.version}`}</Badge>
             </View>
-            <Divider />
+            <Separator />
             <View
               style={{
                 flexDirection: "row",
@@ -316,7 +325,7 @@ export function MobileSettingsPage(props: MobileSettingsPageProps) {
               >
                 Engine
               </Text>
-              <Badge label={mpvStatus()} variant="default" size="small" />
+              <Badge variant="default">{mpvStatus()}</Badge>
             </View>
           </View>
         </View>
@@ -361,19 +370,38 @@ export function MobileSettingsPage(props: MobileSettingsPageProps) {
             },
           ]}
         >
-          <HamburgerMenu
-            open={t("settings.title")}
-            close={t("common.close")}
-            items={sectionItems()}
-            current={sectionIndex()}
-            footer={`v${AppInfo.version} · ${AppInfo.engine}`}
-            variant="drawer"
-            onNavigate={(e) => {
-              Haptics.selection();
-              const next = MOBILE_SETTINGS_SECTIONS[e.index];
-              if (next) section.set(next);
-            }}
-          />
+          <DropdownMenu
+            sheetTitle={t("settings.title")}
+            trigger={
+              <Button
+                iconOnly
+                accessibilityLabel={t("settings.title")}
+                variant="ghost"
+                size="sm"
+              >
+                <SGlyph name="list" size={16} color={tonal().onSurface} />
+              </Button>
+            }
+          >
+            <Each
+              of={MOBILE_SETTINGS_SECTIONS.map((id, idx) => ({
+                id,
+                label: sectionItems()[idx] ?? id,
+              }))}
+              key={(item) => item.id}
+            >
+              {(item) => (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    Haptics.selection();
+                    section.set(item().id);
+                  }}
+                >
+                  <Text>{item().label}</Text>
+                </DropdownMenuItem>
+              )}
+            </Each>
+          </DropdownMenu>
           <Text
             style={{
               fontSize: 17,
@@ -384,7 +412,7 @@ export function MobileSettingsPage(props: MobileSettingsPageProps) {
           >
             {t("settings.title")}
           </Text>
-          <Badge label={currentSectionLabel()} variant="secondary" size="small" />
+          <Badge variant="secondary">{currentSectionLabel()}</Badge>
         </View>
       </View>
 

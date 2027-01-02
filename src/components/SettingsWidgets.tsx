@@ -1,12 +1,12 @@
 /**
- * [INPUT]: depends on View, Text from nsh; depends on Alert, Badge, CopyButton, Divider from ely/shadcn; depends on t from ../i18n; depends on MpvProbeReport from ../services/nativeBridge; depends on localeStore from ../stores/localeStore; depends on AppearanceMode, uiColors from ../theme/shadcn; depends on SHair, SRadii, SType from ../theme/smartisan; depends on SIconButton, toastStore from ./SControls
+ * [INPUT]: depends on Clipboard, Text, View from nsh; depends on Alert, AlertTitle, Badge, Button, Separator from nsh-ui; depends on t from ../i18n; depends on MpvProbeReport from ../services/nativeBridge; depends on localeStore from ../stores/localeStore; depends on AppearanceMode, uiColors from ../theme/shadcn; depends on SHair, SRadii, SType from ../theme/smartisan; depends on SIconButton, toastStore from ./SControls
  * [OUTPUT]: exports AppearancePreviewCard and MpvRuntimeCard reusable settings widgets
  * [POS]: components/ visual settings widgets shared by desktop and mobile settings pages
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
-import { Text, View } from "nsh";
-import { Alert, Badge, CopyButton, Divider } from "ely/shadcn";
+import { Clipboard, Text, View } from "nsh";
+import { Alert, AlertTitle, Badge, Button, Separator } from "nsh-ui";
 import { t } from "../i18n";
 import type { MpvProbeReport } from "../services/nativeBridge";
 import { localeStore } from "../stores/localeStore";
@@ -228,13 +228,6 @@ export function MpvRuntimeCard(props: MpvRuntimeCardProps) {
             {t("settings.mpvProbeTitle")}
           </Text>
           <Badge
-            label={
-              props.probing
-                ? t("settings.statusChecking")
-                : props.report?.available
-                  ? t("settings.statusAvailable")
-                  : t("settings.statusUnavailable")
-            }
             variant={
               props.probing
                 ? "secondary"
@@ -242,8 +235,13 @@ export function MpvRuntimeCard(props: MpvRuntimeCardProps) {
                   ? "default"
                   : "destructive"
             }
-            size="small"
-          />
+          >
+            {props.probing
+              ? t("settings.statusChecking")
+              : props.report?.available
+                ? t("settings.statusAvailable")
+                : t("settings.statusUnavailable")}
+          </Badge>
         </View>
         <SIconButton
           icon="refresh"
@@ -256,7 +254,11 @@ export function MpvRuntimeCard(props: MpvRuntimeCardProps) {
       </View>
 
       <If when={props.report?.error}>
-        {(errMsg) => <Alert title={errMsg()} variant="destructive" />}
+        {(errMsg) => (
+          <Alert variant="destructive">
+            <AlertTitle>{errMsg()}</AlertTitle>
+          </Alert>
+        )}
       </If>
 
       <If
@@ -332,18 +334,16 @@ export function MpvRuntimeCard(props: MpvRuntimeCardProps) {
                       </Text>
                     </View>
                     <Badge
-                      label={
-                        row().path
-                          ? isZh()
-                            ? "已加载"
-                            : "Loaded"
-                          : isZh()
-                            ? "未找到"
-                            : "Missing"
-                      }
                       variant={row().path ? "secondary" : "destructive"}
-                      size="small"
-                    />
+                    >
+                      {row().path
+                        ? isZh()
+                          ? "已加载"
+                          : "Loaded"
+                        : isZh()
+                          ? "未找到"
+                          : "Missing"}
+                    </Badge>
                   </View>
 
                   <If when={row().path}>
@@ -371,23 +371,24 @@ export function MpvRuntimeCard(props: MpvRuntimeCardProps) {
                         >
                           {dllPath()}
                         </Text>
-                        <CopyButton
-                          value={dllPath()}
-                          label={isZh() ? "复制路径" : "Copy path"}
+                        <Button
                           variant="ghost"
-                          size="small"
-                          onCopy={() =>
+                          size="sm"
+                          onPress={() => {
+                            void Clipboard.writeText(dllPath());
                             toastStore.show(
                               isZh() ? "已复制路径" : "Path copied",
-                            )
-                          }
-                        />
+                            );
+                          }}
+                        >
+                          {isZh() ? "复制路径" : "Copy path"}
+                        </Button>
                       </View>
                     )}
                   </If>
                 </View>
                 <If when={idx() < runtimeRows().length - 1}>
-                  <Divider />
+                  <Separator />
                 </If>
               </View>
             )}

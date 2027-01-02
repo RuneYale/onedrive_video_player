@@ -5,10 +5,29 @@
   "build": 1,
   "entry": "App.tsx",
   "theme": "theme.json",
+  "capabilities": {
+    "network": {
+      "hosts": [
+        "login.microsoftonline.com",
+        "graph.microsoft.com",
+        "*.sharepoint.com",
+        "*.1drv.com",
+        "127.0.0.1"
+      ]
+    },
+    "clipboard": true,
+    "windows": true
+  },
   "dependencies": {
     "odvp-native": {
       "path": "ext/odvp-native"
     },
-    "ely-nsh-shadcn": "^0.3.0"
+    "nsh-icon": "^0.2.6",
+    "nsh-icon-phosphor": "^0.2.6",
+    "nsh-secure-storage": "^0.6.1",
+    "nsh-ui": {
+      "github": "native-shell/nsh-ui",
+      "rev": "main"
+    }
   }
 }

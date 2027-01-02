@@ -1,15 +1,16 @@
 /**
- * [INPUT]: depends on View, Text, Image from nsh; depends on Badge, Button from ely/shadcn; depends on localeStore from ../stores/localeStore; depends on THEME_PRESETS, shadcnThemeStore, uiAlpha, uiColors from ../theme/shadcn; depends on SGlyph from ./SGlyph
+ * [INPUT]: depends on View, Text, Image from nsh; depends on Badge, Button from nsh-ui; depends on localeStore from ../stores/localeStore; depends on THEME_PRESETS, shadcnThemeStore, uiAlpha, uiColors from ../theme/shadcn; depends on SGlyph from ./SGlyph
  * [OUTPUT]: exports MediaThumbnail, FolderRowCard, VideoRowCard, and ThemePresetSelector shared across mobile and desktop UI
  * [POS]: components/ cross-platform ELY NSH Shadcn media primitives enforcing Refactoring UI spacing/type scales and clean ellipsis truncation
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
 import { Image, Text, View } from "nsh";
-import { Badge, Button } from "ely/shadcn";
+import { Badge, Button } from "nsh-ui";
 import { localeStore } from "../stores/localeStore";
 import { THEME_PRESETS, shadcnThemeStore } from "../theme/shadcn";
 import { GRadii, SPRING_SNAPPY, tonal } from "../theme/liquidGlass";
+import { uiColors } from "../theme/shadcn";
 import { ShapeBadge } from "./LiquidGlass";
 import { SGlyph } from "./SGlyph";
 
@@ -33,7 +34,7 @@ export function MediaThumbnail(props: MediaThumbnailProps) {
         width: props.width,
         height: props.height,
         borderRadius: props.radius ?? 8,
-        backgroundColor: "#14161D",
+        backgroundColor: uiColors().stageSurface,
         overflow: "hidden",
         position: "relative",
         alignItems: "center",
@@ -43,7 +44,7 @@ export function MediaThumbnail(props: MediaThumbnailProps) {
     >
       <If
         when={props.thumbnailUrl}
-        else={<SGlyph name="film" size={22} color="rgba(255, 255, 255, 0.42)" />}
+        else={<SGlyph name="film" size={22} color={uiColors().stageTextSubtle} />}
       >
         {(thumb) => (
           <Image
@@ -55,7 +56,7 @@ export function MediaThumbnail(props: MediaThumbnailProps) {
 
       <If when={(props.subtitleCount ?? 0) > 0}>
         <View style={{ position: "absolute", left: 6, top: 6 }}>
-          <Badge label="CC" variant="default" size="small" />
+          <Badge variant="default">CC</Badge>
         </View>
       </If>
 
@@ -67,7 +68,7 @@ export function MediaThumbnail(props: MediaThumbnailProps) {
             right: 0,
             bottom: 0,
             height: 3,
-            backgroundColor: "rgba(255, 255, 255, 0.24)",
+            backgroundColor: uiColors().stagePillActive,
           }}
         >
           <View
@@ -308,18 +309,17 @@ export function ThemePresetSelector(props: { onChanged?: () => void }) {
           const active = () => shadcnThemeStore.preset() === preset().id;
           return (
             <Button
-              label={
-                localeStore.locale() === "zh-CN"
-                  ? preset().labelZh
-                  : preset().labelEn
-              }
               variant={active() ? "default" : "outline"}
-              size="small"
+              size="sm"
               onPress={() => {
                 props.onChanged?.();
                 void shadcnThemeStore.setPreset(preset().id);
               }}
-            />
+            >
+              {localeStore.locale() === "zh-CN"
+                ? preset().labelZh
+                : preset().labelEn}
+            </Button>
           );
         }}
       </Each>

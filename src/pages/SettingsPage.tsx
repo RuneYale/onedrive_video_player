@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on View, Text, Scroll, signal, computed from nsh; depends on AlertDialog from nsh/base; depends on Avatar, Button, Divider, Kbd, Select from ely/shadcn; depends on AppInfo from ../config/app; depends on LocaleCode, TranslationKey, t from ../i18n; depends on parseMpvProbeReport, probeMpvRuntime from ../services/nativeBridge; depends on authStore, folderStore, localeStore from ../stores/; depends on shadcnThemeStore, uiColors from ../theme/shadcn; depends on SGlyphName from ../theme/glyphs; depends on palette, SHair, SRadii, SSpace, SType from ../theme/smartisan; depends on AppearancePreviewCard, MpvRuntimeCard, SPageHeader, SPageTitle, contentWidth, SGlyph, toastStore, SubtitleStyleStudio, ThemePresetSelector from ../components/
+ * [INPUT]: depends on View, Text, Scroll, signal, computed from nsh; depends on AlertDialog from nsh/base; depends on Avatar, Button, Kbd, Label, Select, Separator from nsh-ui; depends on AppInfo from ../config/app; depends on LocaleCode, TranslationKey, t from ../i18n; depends on parseMpvProbeReport, probeMpvRuntime from ../services/nativeBridge; depends on authStore, folderStore, localeStore from ../stores/; depends on shadcnThemeStore, uiColors from ../theme/shadcn; depends on SGlyphName from ../theme/glyphs; depends on palette, SHair, SRadii, SSpace, SType from ../theme/smartisan; depends on AppearancePreviewCard, MpvRuntimeCard, SPageHeader, SPageTitle, contentWidth, SGlyph, toastStore, SubtitleStyleStudio, ThemePresetSelector from ../components/
  * [OUTPUT]: exports SettingsPage left-sidebar + flat right-pane desktop settings workspace inspired by modern desktop settings panels
  * [POS]: settings tab in src/pages/, mounted inside DesktopShell
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -7,7 +7,7 @@
 
 import { Scroll, Text, View, computed, signal } from "nsh";
 import { AlertDialog } from "nsh/base";
-import { Avatar, Button, Divider, Kbd, Select } from "ely/shadcn";
+import { Avatar, Button, Kbd, Label, Select, Separator } from "nsh-ui";
 import { AppInfo } from "../config/app";
 import { type LocaleCode, type TranslationKey, t } from "../i18n";
 import {
@@ -140,8 +140,9 @@ export function SettingsPage(props: SettingsPageProps) {
         <View style={{ maxWidth: 680, width: "100%", gap: 26 }}>
           {/* Language */}
           <View style={{ gap: 10 }}>
+            <Label>{t("settings.languageTitle")}</Label>
             <Select
-              label={t("settings.languageTitle")}
+              accessibilityLabel={t("settings.languageTitle")}
               items={[
                 { value: "zh-CN", title: "简体中文" },
                 { value: "en", title: "English" },
@@ -156,7 +157,7 @@ export function SettingsPage(props: SettingsPageProps) {
             />
           </View>
 
-          <Divider />
+          <Separator />
 
           {/* Appearance (Visual Light / Dark / System Preview Cards) */}
           <View style={{ gap: 14 }}>
@@ -192,7 +193,7 @@ export function SettingsPage(props: SettingsPageProps) {
             </View>
           </View>
 
-          <Divider />
+          <Separator />
 
           {/* Accent Theme Palette */}
           <View style={{ gap: 12 }}>
@@ -209,7 +210,7 @@ export function SettingsPage(props: SettingsPageProps) {
             <ThemePresetSelector />
           </View>
 
-          <Divider />
+          <Separator />
 
           {/* Media Library Root */}
           <View style={{ gap: 12 }}>
@@ -257,22 +258,24 @@ export function SettingsPage(props: SettingsPageProps) {
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <If when={!isAtRoot}>
                   <Button
-                    label={t("browser.useWholeOneDrive")}
                     variant="ghost"
-                    size="small"
+                    size="sm"
                     onPress={() => {
                       void folderStore.select({ id: "root", name: "OneDrive" });
                       toastStore.show(t("settings.toastLibraryRootOneDrive"));
                     }}
-                  />
+                  >
+                    {t("browser.useWholeOneDrive")}
+                  </Button>
                 </If>
                 <Button
-                  label={t("common.change")}
-                  icon="folder"
                   variant="outline"
-                  size="small"
+                  size="sm"
                   onPress={props.onOpenFolderPicker}
-                />
+                >
+                  <SGlyph name="folder" size={13} color={uiColors().foreground} />
+                  <Text>{t("common.change")}</Text>
+                </Button>
               </View>
             </View>
           </View>
@@ -338,10 +341,10 @@ export function SettingsPage(props: SettingsPageProps) {
                     >
                       {t(item().actionKey)}
                     </Text>
-                    <Kbd keys={[item().keys]} size="small" />
+                    <Kbd>{item().keys}</Kbd>
                   </View>
                   <If when={idx() < SHORTCUTS.length - 1}>
-                    <Divider />
+                    <Separator />
                   </If>
                 </View>
               )}
@@ -376,7 +379,7 @@ export function SettingsPage(props: SettingsPageProps) {
                 authStore.profile()?.email ??
                 userInitial()
               }
-              size="large"
+              size="lg"
             />
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
               <Text
@@ -404,16 +407,17 @@ export function SettingsPage(props: SettingsPageProps) {
             </View>
           </View>
 
-          <Divider />
+          <Separator />
 
           <View style={{ alignItems: "flex-start" }}>
             <Button
-              label={t("settings.signOut")}
-              icon="logOut"
               variant="destructive"
-              size="default"
+              size="md"
               onPress={() => void confirmSignOut()}
-            />
+            >
+              <SGlyph name="signOut" size={14} color={uiColors().destructiveForeground} />
+              <Text>{t("settings.signOut")}</Text>
+            </Button>
           </View>
         </View>
       </Scroll>
@@ -472,7 +476,7 @@ export function SettingsPage(props: SettingsPageProps) {
             </View>
           </View>
 
-          <Divider />
+          <Separator />
 
           <MpvRuntimeCard
             report={parseMpvProbeReport(probeStatus())}

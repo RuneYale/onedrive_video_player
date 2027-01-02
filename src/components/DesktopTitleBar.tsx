@@ -13,6 +13,7 @@ import { t } from "../i18n";
 import { isDesktopPlatform } from "../utils/platform";
 import { PLAYER_SURFACE, SRadii, palette } from "../theme/smartisan";
 import { GRadii, SPRING_SNAPPY, tonal } from "../theme/liquidGlass";
+import { uiColors } from "../theme/shadcn";
 import { SGlyph } from "./SGlyph";
 
 export const DESKTOP_TITLE_BAR_HEIGHT = 38;
@@ -45,15 +46,15 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
   const bgColor = () =>
     props.minimal ? "transparent" : props.dark ? PLAYER_SURFACE : tonal().page;
   const fgColor = () =>
-    props.dark ? "rgba(255, 255, 255, 0.92)" : tonal().onSurface;
+    props.dark ? uiColors().stageTextHigh : tonal().onSurface;
   const mutedFg = () =>
-    props.dark ? "rgba(255, 255, 255, 0.72)" : tonal().onSurfaceVariant;
+    props.dark ? uiColors().stageTextMuted : tonal().onSurfaceVariant;
   const ctrlBg = () =>
-    props.dark ? "rgba(255, 255, 255, 0.08)" : tonal().block;
+    props.dark ? uiColors().stageDivider : tonal().block;
   const ctrlHoverBg = () =>
-    props.dark ? "rgba(255, 255, 255, 0.16)" : tonal().inset;
+    props.dark ? uiColors().stagePillHover : tonal().inset;
   const ctrlActiveBg = () =>
-    props.dark ? "rgba(255, 255, 255, 0.24)" : tonal().inset;
+    props.dark ? uiColors().stagePillActive : tonal().inset;
 
   return (
     <If when={!isFullscreen()}>
@@ -93,14 +94,14 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
                     alignItems: "center",
                     justifyContent: "center",
                     backgroundColor: props.dark
-                      ? "rgba(173, 198, 255, 0.22)"
+                      ? uiColors().stageEmblemBg
                       : tonal().primaryContainer,
                   }}
                 >
                   <SGlyph
                     name="film"
                     size={12}
-                    color={props.dark ? "#ADC6FF" : tonal().onPrimaryContainer}
+                    color={props.dark ? uiColors().stageEmblemFg : tonal().onPrimaryContainer}
                   />
                 </View>
               }

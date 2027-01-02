@@ -65,11 +65,8 @@ export function FolderPickerModal(props: FolderPickerModalProps) {
     const isOpen = props.open;
     if (isOpen && !wasOpen) {
       wasOpen = true;
-      void Promise.resolve().then(() => {
-        if (!props.open) return;
-        path.set([{ id: "root", name: "OneDrive" }]);
-        void loadFolder("root");
-      });
+      path.set([{ id: "root", name: "OneDrive" }]);
+      void loadFolder("root");
     } else if (!isOpen) {
       wasOpen = false;
     }

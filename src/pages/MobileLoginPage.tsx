@@ -1,13 +1,13 @@
 /**
- * [INPUT]: depends on View, Text, Scroll, Clipboard, openUrl, effect, signal from nsh; depends on Haptics from nsh/mobile; depends on Alert, Button, LoadingButton, Spinner from ely/shadcn; depends on LocaleCode, localizeAppError, t from ../i18n; depends on authStore, localeStore from ../stores/; depends on uiColors from ../theme/shadcn; depends on safeBottomInset, safeTopInset from ../utils/platform; depends on SGlyph, toastStore from ../components/
- * [OUTPUT]: exports MobileLoginPage ELY NSH Shadcn phone sign-in screen with auto-copy + one-tap browser launch
+ * [INPUT]: depends on View, Text, Scroll, Clipboard, openUrl, effect, signal from nsh; depends on Haptics from nsh/mobile; depends on Alert, AlertTitle, Button, Spinner from nsh-ui; depends on LocaleCode, localizeAppError, t from ../i18n; depends on authStore, localeStore from ../stores/; depends on uiColors from ../theme/shadcn; depends on safeBottomInset, safeTopInset from ../utils/platform; depends on SGlyph, toastStore from ../components/
+ * [OUTPUT]: exports MobileLoginPage nsh-ui phone sign-in screen with auto-copy + one-tap browser launch
  * [POS]: unauthenticated mobile entry page in src/pages/, rendered by App.tsx on Android/iOS
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
 import { Clipboard, Scroll, Text, View, effect, openUrl, signal } from "nsh";
 import { Haptics } from "nsh/mobile";
-import { Alert, Button, LoadingButton, Spinner } from "ely/shadcn";
+import { Alert, AlertTitle, Button, Spinner } from "nsh-ui";
 import { type LocaleCode, localizeAppError, t } from "../i18n";
 import { authStore } from "../stores/authStore";
 import { localeStore } from "../stores/localeStore";
@@ -90,11 +90,12 @@ export function MobileLoginPage() {
         }}
       >
         <Button
-          label={localeStore.locale() === "zh-CN" ? "English" : "中文"}
           variant="ghost"
-          size="small"
+          size="sm"
           onPress={toggleLocale}
-        />
+        >
+          {localeStore.locale() === "zh-CN" ? "English" : "中文"}
+        </Button>
       </View>
 
       <Scroll style={{ flex: 1, width: "100%" }}>
@@ -157,10 +158,9 @@ export function MobileLoginPage() {
           <View style={{ width: "100%", gap: 14 }}>
             <If when={authStore.error()}>
               {(err) => (
-                <Alert
-                  title={localizeAppError(err())}
-                  variant="destructive"
-                />
+                <Alert variant="destructive">
+                  <AlertTitle>{localizeAppError(err())}</AlertTitle>
+                </Alert>
               )}
             </If>
 
@@ -168,19 +168,22 @@ export function MobileLoginPage() {
               when={authStore.deviceCode()}
               else={
                 <View style={{ gap: 12 }}>
-                  <LoadingButton
-                    label={
-                      requesting()
-                        ? t("login.requestingCode")
-                        : t("login.signInWithMicrosoft")
-                    }
-                    icon="user"
+                  <Button
                     loading={requesting()}
                     variant="default"
-                    size="large"
+                    size="lg"
                     onPress={() => void beginSignIn()}
                     style={{ width: "100%" }}
-                  />
+                  >
+                    <If when={!requesting()}>
+                      <SGlyph name="user" size={16} color={uiColors().primaryForeground} />
+                    </If>
+                    <Text>
+                      {requesting()
+                        ? t("login.requestingCode")
+                        : t("login.signInWithMicrosoft")}
+                    </Text>
+                  </Button>
                   <Text
                     style={{
                       fontSize: 12,
@@ -262,10 +265,8 @@ export function MobileLoginPage() {
                   </Text>
 
                   <Button
-                    label={t("login.openBrowserAndSignIn")}
-                    icon="arrowUpRight"
                     variant="default"
-                    size="large"
+                    size="lg"
                     onPress={() =>
                       void copyAndOpenBrowser(
                         dc().userCode,
@@ -273,7 +274,10 @@ export function MobileLoginPage() {
                       )
                     }
                     style={{ width: "100%" }}
-                  />
+                  >
+                    <SGlyph name="openExternal" size={16} color={uiColors().primaryForeground} />
+                    <Text>{t("login.openBrowserAndSignIn")}</Text>
+                  </Button>
 
                   <View
                     style={{
@@ -290,7 +294,7 @@ export function MobileLoginPage() {
                         gap: 8,
                       }}
                     >
-                      <Spinner label={t("login.waitingConfirm")} size="small" />
+                      <Spinner accessibilityLabel={t("login.waitingConfirm")} size="sm" />
                       <Text
                         style={{
                           fontSize: 12.5,
@@ -303,14 +307,15 @@ export function MobileLoginPage() {
                     </View>
 
                     <Button
-                      label={t("common.cancel")}
                       variant="ghost"
-                      size="small"
+                      size="sm"
                       onPress={() => {
                         Haptics.selection();
                         authStore.cancelSignIn();
                       }}
-                    />
+                    >
+                      {t("common.cancel")}
+                    </Button>
                   </View>
                 </View>
               )}

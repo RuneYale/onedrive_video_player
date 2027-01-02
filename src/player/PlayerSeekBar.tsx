@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on View, Text, signal from nsh; depends on GestureResponderEvent from nsh; depends on formatDuration from ../utils/format; depends on palette, SRadii, SHair from ../theme/smartisan
+ * [INPUT]: depends on View, Text, signal from nsh; depends on GestureResponderEvent from nsh; depends on formatDuration from ../utils/format; depends on palette, SRadii, SHair from ../theme/smartisan; depends on uiColors from ../theme/shadcn
  * [OUTPUT]: exports PlayerSeekBar interactive buffered seekbar with pointer drag scrubbing and hover timestamp preview
  * [POS]: seek timeline primitive in src/player/, composed into PlayerOverlays bottom bar
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -9,6 +9,7 @@ import { Text, View, signal } from "nsh";
 import type { GestureResponderEvent } from "nsh";
 import { formatDuration } from "../utils/format";
 import { SHair, SRadii, palette } from "../theme/smartisan";
+import { uiColors } from "../theme/shadcn";
 
 export interface PlayerSeekBarProps {
   position: number;
@@ -131,9 +132,9 @@ export function PlayerSeekBar(props: PlayerSeekBarProps) {
             paddingHorizontal: 8,
             paddingVertical: 3,
             borderRadius: SRadii.xs,
-            backgroundColor: "rgba(14, 14, 18, 0.92)",
+            backgroundColor: uiColors().stagePanel,
             borderWidth: SHair.thin,
-            borderColor: "rgba(255, 255, 255, 0.16)",
+            borderColor: uiColors().stageBorder,
             pointerEvents: "none",
           }}
         >
@@ -141,7 +142,7 @@ export function PlayerSeekBar(props: PlayerSeekBarProps) {
             style={{
               fontSize: 11,
               fontWeight: "600",
-              color: "#FFFFFF",
+              color: uiColors().stageText,
               fontVariant: ["tabular-nums"],
               userSelect: "none",
             }}
@@ -159,7 +160,7 @@ export function PlayerSeekBar(props: PlayerSeekBarProps) {
           height: hoverX() !== null || dragging() ? 6 : 4,
           width: "100%",
           borderRadius: 3,
-          backgroundColor: "rgba(255, 255, 255, 0.20)",
+          backgroundColor: uiColors().stagePillHover,
           overflow: "hidden",
           position: "relative",
         }}
@@ -171,7 +172,7 @@ export function PlayerSeekBar(props: PlayerSeekBarProps) {
             bottom: 0,
             left: 0,
             width: `${bufferedPercent()}%`,
-            backgroundColor: "rgba(255, 255, 255, 0.32)",
+            backgroundColor: uiColors().stagePillActive,
           }}
         />
         <View
@@ -196,7 +197,7 @@ export function PlayerSeekBar(props: PlayerSeekBarProps) {
             width: 14,
             height: 14,
             borderRadius: 7,
-            backgroundColor: "#FFFFFF",
+            backgroundColor: uiColors().stageText,
             borderWidth: 2,
             borderColor: palette().accent,
             boxShadow: "0 1px 6px rgba(0, 0, 0, 0.48)",

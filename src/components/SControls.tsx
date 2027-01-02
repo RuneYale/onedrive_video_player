@@ -1,7 +1,7 @@
 /**
- * [INPUT]: depends on View, Text, signal from nsh; depends on Button, Divider, EmptyState, IconButton, LoadingButton, Spinner, Toast, IconGlyph from ely/shadcn; depends on palette, SRadii, SSpace, SType, SHair from ../theme/smartisan; depends on SGlyph
+ * [INPUT]: depends on View, Text, signal from nsh; depends on Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Separator, Spinner, Toaster, dismissToast, toast from nsh-ui; depends on palette, SRadii, SSpace, SType, SHair from ../theme/smartisan; depends on uiColors from ../theme/shadcn; depends on SGlyph
  * [OUTPUT]: exports mapGlyphToEly, SPrimaryButton, SSecondaryButton, SIconButton, SSegmentedControl, SSectionTitle, SCardSection, SListRow, SStateView, toastStore, and ToastHost
- * [POS]: foundational UI control kit in src/components/ backed by ELY NSH Shadcn native Rust components, shared across desktop pages and modals
+ * [POS]: foundational UI control kit in src/components/ backed by official nsh-ui native Rust components, shared across desktop pages and modals
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
@@ -9,23 +9,28 @@ import { Text, View, signal } from "nsh";
 import type { JSX, StyleProp, ViewStyle } from "nsh";
 import {
   Button,
-  Divider,
-  EmptyState,
-  IconButton,
-  LoadingButton,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Separator,
   Spinner,
-  Toast,
-  type IconGlyph,
-} from "ely/shadcn";
+  Toaster,
+  dismissToast,
+  toast,
+} from "nsh-ui";
 import type { SGlyphName } from "../theme/glyphs";
 import { SHair, SRadii, SSpace, SType, palette } from "../theme/smartisan";
+import { uiColors } from "../theme/shadcn";
 import { SGlyph } from "./SGlyph";
 
 // ============================================================================
 // SGlyphName -> ELY IconGlyph Bridge
 // ============================================================================
 
-const GLYPH_TO_ELY: Partial<Record<SGlyphName, IconGlyph>> = {
+const GLYPH_TO_ELY: Partial<Record<SGlyphName, string>> = {
   home: "home",
   homeSimple: "home",
   user: "user",
@@ -97,13 +102,13 @@ const GLYPH_TO_ELY: Partial<Record<SGlyphName, IconGlyph>> = {
   loading: "loader",
 };
 
-export function mapGlyphToEly(icon?: SGlyphName): IconGlyph | undefined {
+export function mapGlyphToEly(icon?: SGlyphName): string | undefined {
   if (!icon) return undefined;
   return GLYPH_TO_ELY[icon];
 }
 
 // ============================================================================
-// Toast Store & Host (ELY NSH Shadcn Native Toast)
+// Toast Store & Host (nsh-ui Native Toaster)
 // ============================================================================
 
 const toastMessage = signal<string | null>(null);
@@ -117,6 +122,7 @@ export const toastStore = {
       toastTimer = undefined;
     }
     toastMessage.set(message);
+    void toast(message, { id: "odvp-toast", duration: durationMs }).catch(() => {});
     toastTimer = setTimeout(() => {
       toastMessage.set(null);
       toastTimer = undefined;
@@ -127,22 +133,17 @@ export const toastStore = {
       clearTimeout(toastTimer);
       toastTimer = undefined;
     }
+    dismissToast("odvp-toast");
     toastMessage.set(null);
   },
 };
 
 export function ToastHost() {
-  return (
-    <Toast
-      open={toastMessage() !== null}
-      title={toastMessage() ?? ""}
-      onClose={() => toastStore.hide()}
-    />
-  );
+  return <Toaster visibleToasts={1} />;
 }
 
 // ============================================================================
-// Primary & Secondary Buttons (ELY NSH Shadcn Button / LoadingButton)
+// Primary & Secondary Buttons (nsh-ui Button)
 // ============================================================================
 
 export interface SButtonProps {
@@ -157,34 +158,28 @@ export interface SButtonProps {
 }
 
 export function SPrimaryButton(props: SButtonProps) {
-  const size = () => (props.compact ? "small" : "default") as "small" | "default";
-  const elyIcon = () => mapGlyphToEly(props.icon);
+  const size = () => (props.compact ? "sm" : "md") as "sm" | "md";
 
   return (
-    <If
-      when={props.loading}
-      else={
-        <Button
-          label={props.label}
-          icon={elyIcon()}
-          variant="default"
-          size={size()}
-          disabled={props.disabled}
-          onPress={props.onPress}
-          style={[props.fullWidth ? { width: "100%" } : undefined, props.style]}
-        />
-      }
+    <Button
+      variant="default"
+      size={size()}
+      loading={Boolean(props.loading)}
+      disabled={Boolean(props.disabled)}
+      onPress={props.onPress}
+      style={[props.fullWidth ? { width: "100%" } : undefined, props.style]}
     >
-      <LoadingButton
-        label={props.label}
-        icon={elyIcon()}
-        loading={true}
-        variant="default"
-        size={size()}
-        onPress={props.onPress}
-        style={[props.fullWidth ? { width: "100%" } : undefined, props.style]}
-      />
-    </If>
+      <If when={props.loading ? null : props.icon}>
+        {(ic) => (
+          <SGlyph
+            name={ic()}
+            size={props.compact ? 13 : 14}
+            color={uiColors().primaryForeground}
+          />
+        )}
+      </If>
+      <Text>{props.label}</Text>
+    </Button>
   );
 }
 
@@ -199,7 +194,7 @@ export function SSecondaryButton(props: SSecondaryButtonProps) {
 
   if (props.dark) {
     const fgColor = () =>
-      props.active ? "#FFFFFF" : "rgba(255, 255, 255, 0.90)";
+      props.active ? uiColors().stageText : uiColors().stageTextHigh;
     return (
       <View
         role="button"
@@ -218,19 +213,19 @@ export function SSecondaryButton(props: SSecondaryButtonProps) {
             paddingHorizontal: props.compact ? SSpace.sm : SSpace.md,
             borderRadius: SRadii.sm,
             backgroundColor: props.active
-              ? "rgba(255, 255, 255, 0.22)"
-              : "rgba(255, 255, 255, 0.10)",
+              ? uiColors().stagePillActive
+              : uiColors().stageDivider,
             borderWidth: SHair.thin,
             borderColor: props.active
-              ? "rgba(255, 255, 255, 0.45)"
-              : "rgba(255, 255, 255, 0.18)",
+              ? uiColors().stageAccentBorder
+              : uiColors().stageBorder,
             cursor: isDisabled() ? "not-allowed" : "pointer",
             ...(props.fullWidth ? { width: "100%" } : {}),
           },
           props.style,
         ]}
-        hoverStyle={{ backgroundColor: "rgba(255, 255, 255, 0.18)" }}
-        activeStyle={{ backgroundColor: "rgba(255, 255, 255, 0.26)" }}
+        hoverStyle={{ backgroundColor: uiColors().stagePillHover }}
+        activeStyle={{ backgroundColor: uiColors().stagePillActive }}
         disabledStyle={{ opacity: 0.4 }}
       >
         <If when={props.loading}>
@@ -253,7 +248,7 @@ export function SSecondaryButton(props: SSecondaryButtonProps) {
     );
   }
 
-  const size = () => (props.compact ? "small" : "default") as "small" | "default";
+  const size = () => (props.compact ? "sm" : "md") as "sm" | "md";
   const variant = () =>
     (props.danger
       ? "destructive"
@@ -263,19 +258,29 @@ export function SSecondaryButton(props: SSecondaryButtonProps) {
 
   return (
     <Button
-      label={props.label}
-      icon={mapGlyphToEly(props.icon)}
       variant={variant()}
       size={size()}
-      disabled={isDisabled()}
+      loading={Boolean(props.loading)}
+      disabled={Boolean(props.disabled)}
       onPress={props.onPress}
       style={[props.fullWidth ? { width: "100%" } : undefined, props.style]}
-    />
+    >
+      <If when={props.loading ? null : props.icon}>
+        {(ic) => (
+          <SGlyph
+            name={ic()}
+            size={props.compact ? 13 : 14}
+            color={props.danger ? uiColors().destructiveForeground : uiColors().foreground}
+          />
+        )}
+      </If>
+      <Text>{props.label}</Text>
+    </Button>
   );
 }
 
 // ============================================================================
-// Compact Icon Button (ELY NSH Shadcn IconButton)
+// Compact Icon Button (nsh-ui Button iconOnly)
 // ============================================================================
 
 export interface SIconButtonProps {
@@ -293,19 +298,24 @@ export interface SIconButtonProps {
 }
 
 export function SIconButton(props: SIconButtonProps) {
-  const elyGlyph = () => mapGlyphToEly(props.icon);
-
-  if (!props.dark && !props.spin && elyGlyph() !== undefined) {
+  if (!props.dark && !props.spin) {
     return (
-      <IconButton
-        glyph={elyGlyph()}
-        label={props.label}
+      <Button
+        iconOnly
+        accessibilityLabel={props.label}
         variant={props.active ? "secondary" : "ghost"}
-        size={props.size !== undefined && props.size <= 32 ? "small" : "default"}
-        disabled={props.disabled}
+        size={props.size !== undefined && props.size <= 32 ? "sm" : "md"}
+        selected={Boolean(props.active)}
+        disabled={Boolean(props.disabled)}
         onPress={props.onPress}
         style={props.style}
-      />
+      >
+        <SGlyph
+          name={props.icon}
+          size={props.iconSize ?? (props.size !== undefined && props.size <= 32 ? 15 : 16)}
+          color={props.danger ? palette().red : uiColors().foreground}
+        />
+      </Button>
     );
   }
 
@@ -608,14 +618,14 @@ export function SListRow(props: SListRowProps) {
         </If>
       </View>
       <If when={props.divider}>
-        <Divider />
+        <Separator />
       </If>
     </View>
   );
 }
 
 // ============================================================================
-// Unified Loading / Empty / Error State View (ELY NSH Shadcn Spinner / EmptyState)
+// Unified Loading / Empty / Error State View (nsh-ui Spinner / Empty)
 // ============================================================================
 
 export interface SStateViewProps {
@@ -641,7 +651,7 @@ export function SStateView(props: SStateViewProps) {
           gap: SSpace.sm,
         }}
       >
-        <Spinner label={props.title} size="large" />
+        <Spinner accessibilityLabel={props.title} size="lg" />
         <Text
           style={{
             marginTop: SSpace.xs,
@@ -658,37 +668,38 @@ export function SStateView(props: SStateViewProps) {
     );
   }
 
-  const elyGlyph = (): IconGlyph => {
-    const mapped = mapGlyphToEly(props.icon);
-    if (mapped) return mapped;
-    return props.kind === "error" ? "alert" : "folder";
+  const stateIcon = (): SGlyphName => {
+    if (props.icon) return props.icon;
+    return props.kind === "error" ? "warningCircle" : "folder";
   };
 
   return (
-    <View
-      style={{
-        flex: 1,
-        alignItems: "center",
-        justifyContent: "center",
-        padding: SSpace.lg,
-        gap: SSpace.sm,
-      }}
-    >
-      <EmptyState
-        glyph={elyGlyph()}
-        title={props.title}
-        body={props.message}
-        action={props.actionLabel}
-        onAction={props.onAction}
-      />
-      <If when={props.secondaryLabel && props.onSecondary}>
-        <Button
-          label={props.secondaryLabel!}
-          variant="outline"
-          size="small"
-          onPress={props.onSecondary}
-        />
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <SGlyph name={stateIcon()} size={20} color={uiColors().mutedForeground} />
+        </EmptyMedia>
+        <EmptyTitle>{props.title}</EmptyTitle>
+        <If when={props.message}>
+          {(msg) => <EmptyDescription>{msg()}</EmptyDescription>}
+        </If>
+      </EmptyHeader>
+      <If when={(props.actionLabel && props.onAction) || (props.secondaryLabel && props.onSecondary)}>
+        <EmptyContent>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <If when={props.actionLabel && props.onAction}>
+              <Button variant="default" size="sm" onPress={props.onAction}>
+                <Text>{props.actionLabel!}</Text>
+              </Button>
+            </If>
+            <If when={props.secondaryLabel && props.onSecondary}>
+              <Button variant="outline" size="sm" onPress={props.onSecondary}>
+                <Text>{props.secondaryLabel!}</Text>
+              </Button>
+            </If>
+          </View>
+        </EmptyContent>
       </If>
-    </View>
+    </Empty>
   );
 }

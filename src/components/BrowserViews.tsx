@@ -1,11 +1,11 @@
 /**
- * [INPUT]: depends on View, Text, Scroll, Image, cleanup from nsh; depends on ContextMenuEvent from nsh; depends on formatRelativeTimeLocalized, t from ../i18n; depends on DriveItem, SortField from ../models/drive; depends on desktopUiStore, driveStore, playbackStore from ../stores/; depends on formatDuration, formatFileSize from ../utils/format; depends on palette, MEDIA_OVERLAY, PLAYER_SURFACE, SRadii, SSpace, SType, SHair from ../theme/smartisan; depends on SMediaCard, SMediaStage, SMediaBadge, SProgressRail, SMediaCaption from ./SMedia; depends on SGlyph
+ * [INPUT]: depends on Image, List, Text, View, cleanup from nsh; depends on ContextMenuEvent from nsh; depends on formatRelativeTimeLocalized, t from ../i18n; depends on DriveItem, SortField from ../models/drive; depends on desktopUiStore, driveStore, playbackStore from ../stores/; depends on formatDuration, formatFileSize from ../utils/format; depends on palette, MEDIA_OVERLAY, PLAYER_SURFACE, SRadii, SSpace, SType, SHair from ../theme/smartisan; depends on SMediaCard, SMediaStage, SMediaBadge, SProgressRail, SMediaCaption from ./SMedia; depends on SGlyph
  * [OUTPUT]: exports VideoGridCard and BrowserListTable view renderers
  * [POS]: library presentation views in src/components/, rendered by BrowserPage in grid and list modes. The grid card composes the shared SMedia pieces that RecentPage also uses.
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
-import { Image, Scroll, Text, View, cleanup } from "nsh";
+import { Image, List, Text, View, cleanup } from "nsh";
 import type { ContextMenuEvent } from "nsh";
 import { formatRelativeTimeLocalized, t } from "../i18n";
 import type { DriveItem, SortField } from "../models/drive";
@@ -341,10 +341,15 @@ export function BrowserListTable(props: BrowserListTableProps) {
           />
         </View>
 
-        {/* Rows */}
-        <Scroll style={{ flex: 1 }}>
-          <Each of={props.items} key={(item) => item.id}>
-            {(item, idx) => {
+        {/* Rows (virtualized) */}
+        <List
+          each={props.items}
+          keyExtractor={(item) => item.id}
+          estimatedItemSize={52}
+          testID="browser-list-table"
+          style={{ flex: 1 }}
+        >
+          {(item, idx) => {
               const prog = () =>
                 item().isFolder
                   ? undefined
@@ -559,8 +564,7 @@ export function BrowserListTable(props: BrowserListTableProps) {
                 </View>
               );
             }}
-          </Each>
-        </Scroll>
+        </List>
       </View>
     </View>
   );

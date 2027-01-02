@@ -6,7 +6,7 @@
  */
 
 import { Clipboard, Scroll, Text, View, signal } from "nsh";
-import { Alert, Spinner } from "ely/shadcn";
+import { Alert, AlertTitle, Spinner } from "nsh-ui";
 import { AppInfo } from "../config/app";
 import { type LocaleCode, localizeAppError, t } from "../i18n";
 import { authStore } from "../stores/authStore";
@@ -279,10 +279,9 @@ export function LoginPage() {
 
                   <If when={authStore.error()}>
                     {(err) => (
-                      <Alert
-                        title={localizeAppError(err())}
-                        variant="destructive"
-                      />
+                      <Alert variant="destructive">
+                        <AlertTitle>{localizeAppError(err())}</AlertTitle>
+                      </Alert>
                     )}
                   </If>
 
@@ -414,7 +413,7 @@ export function LoginPage() {
                     }}
                   >
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                      <Spinner label={t("login.waitingConfirm")} size="small" />
+                      <Spinner accessibilityLabel={t("login.waitingConfirm")} size="sm" />
                       <Text
                         style={{
                           fontSize: 12.5,

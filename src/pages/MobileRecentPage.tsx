@@ -1,6 +1,6 @@
 /**
- * [INPUT]: depends on View, Text, Scroll, signal from nsh; depends on AlertDialog from nsh/base; depends on Haptics from nsh/mobile; depends on ActionSheet, Button, EmptyState from ely/shadcn; depends on formatRelativeTimeLocalized, t from ../i18n; depends on RecentPlayItem, getProgressFraction from ../models/playback; depends on playbackStore from ../stores/; depends on formatDuration from ../utils/format; depends on uiColors from ../theme/shadcn; depends on VideoRowCard, toastStore from ../components/
- * [OUTPUT]: exports MobileRecentPage ELY NSH Shadcn phone watch-history list with native ActionSheet actions
+ * [INPUT]: depends on View, Text, Scroll, signal from nsh; depends on AlertDialog from nsh/base; depends on Haptics from nsh/mobile; depends on Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle from nsh-ui; depends on formatRelativeTimeLocalized, t from ../i18n; depends on RecentPlayItem, getProgressFraction from ../models/playback; depends on playbackStore from ../stores/; depends on formatDuration from ../utils/format; depends on uiColors from ../theme/shadcn; depends on MobileActionSheet, SGlyph, VideoRowCard, toastStore from ../components/
+ * [OUTPUT]: exports MobileRecentPage nsh-ui phone watch-history list with bottom Sheet actions
  * [POS]: mobile recent plays tab in src/pages/, mounted inside MobileShell
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
@@ -8,14 +8,25 @@
 import { Scroll, Text, View, signal } from "nsh";
 import { AlertDialog } from "nsh/base";
 import { Haptics } from "nsh/mobile";
-import { ActionSheet, Button, EmptyState } from "ely/shadcn";
+import {
+  Button,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "nsh-ui";
 import { formatRelativeTimeLocalized, t } from "../i18n";
 import { type RecentPlayItem, getProgressFraction } from "../models/playback";
 import { playbackStore } from "../stores/playbackStore";
 import { formatDuration } from "../utils/format";
 import { tonal } from "../theme/liquidGlass";
+import { uiColors } from "../theme/shadcn";
 import { VideoRowCard } from "../components/MediaCards";
+import { MobileActionSheet } from "../components/MobileActionSheet";
 import { toastStore } from "../components/SControls";
+import { SGlyph } from "../components/SGlyph";
 
 export interface MobileRecentPageProps {
   onPlayRecent: (item: RecentPlayItem, fromBeginning?: boolean) => void;
@@ -75,11 +86,12 @@ export function MobileRecentPage(props: MobileRecentPageProps) {
 
         <If when={playbackStore.recentItems().length > 0}>
           <Button
-            label={t("common.clearAll")}
             variant="destructive"
-            size="small"
+            size="sm"
             onPress={() => void confirmClearAll()}
-          />
+          >
+            {t("common.clearAll")}
+          </Button>
         </If>
       </View>
 
@@ -94,13 +106,20 @@ export function MobileRecentPage(props: MobileRecentPageProps) {
               padding: 24,
             }}
           >
-            <EmptyState
-              glyph="clock"
-              title={t("recent.emptyNoHistoryTitle")}
-              body={t("recent.emptyNoHistoryMessage")}
-              action={t("recent.browseLibrary")}
-              onAction={props.onBrowse}
-            />
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <SGlyph name="clock" size={20} color={uiColors().mutedForeground} />
+                </EmptyMedia>
+                <EmptyTitle>{t("recent.emptyNoHistoryTitle")}</EmptyTitle>
+                <EmptyDescription>{t("recent.emptyNoHistoryMessage")}</EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button variant="default" size="sm" onPress={props.onBrowse}>
+                  {t("recent.browseLibrary")}
+                </Button>
+              </EmptyContent>
+            </Empty>
           </View>
         }
       >
@@ -143,8 +162,8 @@ export function MobileRecentPage(props: MobileRecentPageProps) {
         </Scroll>
       </If>
 
-      {/* Native ELY NSH Shadcn ActionSheet */}
-      <ActionSheet
+      {/* Bottom Action Sheet */}
+      <MobileActionSheet
         open={actionItem() !== null}
         title={actionItem()?.name ?? actionItem()?.id ?? ""}
         actions={[
@@ -152,7 +171,7 @@ export function MobileRecentPage(props: MobileRecentPageProps) {
           t("browser.playFromBeginning"),
           t("recent.removeFromHistory"),
         ]}
-        danger={t("recent.removeFromHistory")}
+        destructive={2}
         cancel={t("common.cancel")}
         onSelect={(e) => {
           const target = actionItem();
@@ -167,7 +186,7 @@ export function MobileRecentPage(props: MobileRecentPageProps) {
             toastStore.show(t("recent.toastRemoved"));
           }
         }}
-        onCancel={() => actionItem.set(null)}
+        onClose={() => actionItem.set(null)}
       />
     </View>
   );

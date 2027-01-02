@@ -1,6 +1,6 @@
 /**
- * [INPUT]: depends on View, Text, Scroll, signal, computed from nsh; depends on Haptics from nsh/mobile; depends on ActionSheet, Button, EmptyState, IconButton, SearchField, Spinner from ely/shadcn; depends on localizeAppError, t from ../i18n; depends on DriveFolder, DriveItem, SortField, isVideoFile, sortDriveItems from ../models/drive; depends on getProgressFraction, isPlaybackFinished from ../models/playback; depends on computeSubtitleMatchCounts from ../services/subtitleService; depends on desktopUiStore, driveStore, folderStore, playbackStore from ../stores/; depends on formatDuration, formatFileSize from ../utils/format; depends on uiColors from ../theme/shadcn; depends on FolderRowCard, VideoRowCard, SGlyph, toastStore from ../components/
- * [OUTPUT]: exports MobileBrowserPage ELY NSH Shadcn phone library browser with SearchField, native ActionSheet sort/action menus, and touch media cards
+ * [INPUT]: depends on View, Text, Scroll, signal, computed from nsh; depends on Haptics from nsh/mobile; depends on Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Input, Spinner from nsh-ui; depends on localizeAppError, t from ../i18n; depends on DriveFolder, DriveItem, SortField, isVideoFile, sortDriveItems from ../models/drive; depends on getProgressFraction, isPlaybackFinished from ../models/playback; depends on computeSubtitleMatchCounts from ../services/subtitleService; depends on desktopUiStore, driveStore, folderStore, playbackStore from ../stores/; depends on formatDuration, formatFileSize from ../utils/format; depends on uiColors from ../theme/shadcn; depends on FolderRowCard, MobileActionSheet, VideoRowCard, SGlyph, toastStore from ../components/
+ * [OUTPUT]: exports MobileBrowserPage nsh-ui phone library browser with Input search, Sheet sort/action menus, and touch media cards
  * [POS]: primary mobile library tab in src/pages/, mounted inside MobileShell
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
@@ -8,13 +8,16 @@
 import { Scroll, Text, View, computed, signal } from "nsh";
 import { Haptics } from "nsh/mobile";
 import {
-  ActionSheet,
   Button,
-  EmptyState,
-  IconButton,
-  SearchField,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Input,
   Spinner,
-} from "ely/shadcn";
+} from "nsh-ui";
 import { localizeAppError, t } from "../i18n";
 import { isVideoFile, sortDriveItems } from "../models/drive";
 import type { DriveFolder, DriveItem, SortField } from "../models/drive";
@@ -28,6 +31,7 @@ import { formatDuration, formatFileSize } from "../utils/format";
 import { uiColors } from "../theme/shadcn";
 import { GRadii, liquidGlassStyle, tonal } from "../theme/liquidGlass";
 import { FolderRowCard, VideoRowCard } from "../components/MediaCards";
+import { MobileActionSheet } from "../components/MobileActionSheet";
 import { toastStore } from "../components/SControls";
 import { SGlyph } from "../components/SGlyph";
 
@@ -164,16 +168,18 @@ export function MobileBrowserPage(props: MobileBrowserPageProps) {
           ]}
         >
         <If when={driveStore.canGoBack()}>
-          <IconButton
-            glyph="arrowLeft"
-            label={t("common.back")}
+          <Button
+            iconOnly
+            accessibilityLabel={t("common.back")}
             variant="ghost"
-            size="small"
+            size="sm"
             onPress={() => {
               Haptics.selection();
               driveStore.goBack();
             }}
-          />
+          >
+            <SGlyph name="arrowLeft" size={16} color={uiColors().foreground} />
+          </Button>
         </If>
 
         <View
@@ -213,40 +219,48 @@ export function MobileBrowserPage(props: MobileBrowserPageProps) {
           </If>
         </View>
 
-        <IconButton
-          glyph="search"
-          label={t("browser.filterPlaceholder")}
+        <Button
+          iconOnly
+          accessibilityLabel={t("browser.filterPlaceholder")}
           variant={searchOpen() ? "secondary" : "ghost"}
-          size="small"
+          selected={searchOpen()}
+          size="sm"
           onPress={() => {
             Haptics.selection();
             const next = !searchOpen();
             searchOpen.set(next);
             if (!next) query.set("");
           }}
-        />
+        >
+          <SGlyph name="search" size={16} color={uiColors().foreground} />
+        </Button>
 
-        <IconButton
-          glyph="chevronsUpDown"
-          label={t("mobile.sortTitle")}
+        <Button
+          iconOnly
+          accessibilityLabel={t("mobile.sortTitle")}
           variant="ghost"
-          size="small"
+          size="sm"
           onPress={() => {
             Haptics.selection();
             sortSheetOpen.set(true);
           }}
-        />
+        >
+          <SGlyph name="arrowsDownUp" size={16} color={uiColors().foreground} />
+        </Button>
 
-        <IconButton
-          glyph={driveStore.refreshing() ? "loader" : "loop"}
-          label={t("browser.refreshFolder")}
+        <Button
+          iconOnly
+          accessibilityLabel={t("browser.refreshFolder")}
           variant="ghost"
-          size="small"
+          size="sm"
+          loading={driveStore.refreshing()}
           onPress={() => {
             Haptics.selection();
             void driveStore.refresh();
           }}
-        />
+        >
+          <SGlyph name="refresh" size={16} color={uiColors().foreground} />
+        </Button>
         </View>
       </View>
 
@@ -259,13 +273,13 @@ export function MobileBrowserPage(props: MobileBrowserPageProps) {
             backgroundColor: tonal().page,
           }}
         >
-          <SearchField
-            label={t("browser.filterPlaceholder")}
+          <Input
+            role="search"
+            accessibilityLabel={t("browser.filterPlaceholder")}
             value={query()}
             placeholder={t("common.video")}
-            clear={t("common.clearSearch")}
+            cleanable
             onChange={(e) => query.set(e.value)}
-            onClear={() => query.set("")}
           />
         </View>
       </If>
@@ -338,21 +352,31 @@ export function MobileBrowserPage(props: MobileBrowserPageProps) {
             gap: 12,
           }}
         >
-          <EmptyState
-            glyph="folder"
-            title={t("browser.emptySelectRootTitle")}
-            body={t("browser.emptySelectRootMessage")}
-            action={t("browser.chooseFolder")}
-            onAction={props.onOpenFolderPicker}
-          />
-          <Button
-            label={t("browser.useWholeOneDrive")}
-            variant="outline"
-            size="default"
-            onPress={() => {
-              void folderStore.select({ id: "root", name: "OneDrive" });
-            }}
-          />
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <SGlyph name="folder" size={20} color={uiColors().mutedForeground} />
+              </EmptyMedia>
+              <EmptyTitle>{t("browser.emptySelectRootTitle")}</EmptyTitle>
+              <EmptyDescription>{t("browser.emptySelectRootMessage")}</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <View style={{ gap: 8, width: "100%" }}>
+                <Button variant="default" size="md" onPress={props.onOpenFolderPicker}>
+                  {t("browser.chooseFolder")}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="md"
+                  onPress={() => {
+                    void folderStore.select({ id: "root", name: "OneDrive" });
+                  }}
+                >
+                  {t("browser.useWholeOneDrive")}
+                </Button>
+              </View>
+            </EmptyContent>
+          </Empty>
         </View>
       </If>
 
@@ -365,7 +389,7 @@ export function MobileBrowserPage(props: MobileBrowserPageProps) {
             gap: 12,
           }}
         >
-          <Spinner label={t("browser.loadingLibrary")} size="large" />
+          <Spinner accessibilityLabel={t("browser.loadingLibrary")} size="lg" />
           <Text style={{ fontSize: 14, color: uiColors().mutedForeground }}>
             {t("browser.loadingLibrary")}
           </Text>
@@ -387,13 +411,20 @@ export function MobileBrowserPage(props: MobileBrowserPageProps) {
             padding: 24,
           }}
         >
-          <EmptyState
-            glyph="warning"
-            title={t("browser.errorLoadTitle")}
-            body={localizeAppError(driveStore.error())}
-            action={t("common.retry")}
-            onAction={() => void driveStore.refresh()}
-          />
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <SGlyph name="warning" size={20} color={uiColors().destructive} />
+              </EmptyMedia>
+              <EmptyTitle>{t("browser.errorLoadTitle")}</EmptyTitle>
+              <EmptyDescription>{localizeAppError(driveStore.error())}</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button variant="default" size="sm" onPress={() => void driveStore.refresh()}>
+                {t("common.retry")}
+              </Button>
+            </EmptyContent>
+          </Empty>
         </View>
       </If>
 
@@ -413,19 +444,27 @@ export function MobileBrowserPage(props: MobileBrowserPageProps) {
             padding: 24,
           }}
         >
-          <EmptyState
-            glyph={query().trim().length > 0 ? "search" : "image"}
-            title={
-              query().trim().length > 0
-                ? t("browser.emptyNoMatchTitle")
-                : t("browser.emptyNoVideosTitle")
-            }
-            body={
-              query().trim().length > 0
-                ? t("browser.emptyNoMatchMessage")
-                : t("browser.emptyNoVideosMessage")
-            }
-          />
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <SGlyph
+                  name={query().trim().length > 0 ? "search" : "film"}
+                  size={20}
+                  color={uiColors().mutedForeground}
+                />
+              </EmptyMedia>
+              <EmptyTitle>
+                {query().trim().length > 0
+                  ? t("browser.emptyNoMatchTitle")
+                  : t("browser.emptyNoVideosTitle")}
+              </EmptyTitle>
+              <EmptyDescription>
+                {query().trim().length > 0
+                  ? t("browser.emptyNoMatchMessage")
+                  : t("browser.emptyNoVideosMessage")}
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         </View>
       </If>
 
@@ -496,8 +535,8 @@ export function MobileBrowserPage(props: MobileBrowserPageProps) {
         </Scroll>
       </If>
 
-      {/* Native ELY NSH Shadcn Sort ActionSheet */}
-      <ActionSheet
+      {/* Bottom Sort Sheet */}
+      <MobileActionSheet
         open={sortSheetOpen()}
         title={t("mobile.sortTitle")}
         actions={sortActionLabels()}
@@ -506,15 +545,15 @@ export function MobileBrowserPage(props: MobileBrowserPageProps) {
           const opt = SORT_OPTIONS[e.index];
           if (opt) handleSortSelect(opt.field);
         }}
-        onCancel={() => sortSheetOpen.set(false)}
+        onClose={() => sortSheetOpen.set(false)}
       />
 
-      {/* Native ELY NSH Shadcn Video ActionSheet */}
-      <ActionSheet
+      {/* Bottom Video Action Sheet */}
+      <MobileActionSheet
         open={actionItem() !== null}
         title={actionItem()?.name ?? ""}
         actions={videoActionLabels()}
-        danger={t("browser.clearProgress")}
+        destructive={2}
         cancel={t("common.cancel")}
         onSelect={(e) => {
           const target = actionItem();
@@ -529,7 +568,7 @@ export function MobileBrowserPage(props: MobileBrowserPageProps) {
             toastStore.show(t("browser.toastProgressCleared"));
           }
         }}
-        onCancel={() => actionItem.set(null)}
+        onClose={() => actionItem.set(null)}
       />
     </View>
   );

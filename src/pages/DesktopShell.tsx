@@ -6,7 +6,7 @@
  */
 
 import { Text, View, cleanup, effect, keymap, signal } from "nsh";
-import { Avatar } from "ely/shadcn";
+import { Avatar } from "nsh-ui";
 import { currentWindow, focusedWindow } from "nsh/desktop";
 import type { WindowRef } from "nsh/desktop";
 import { type TranslationKey, t } from "../i18n";
@@ -456,7 +456,7 @@ export function DesktopShell(props: DesktopShellProps) {
                 authStore.profile()?.email ??
                 userInitial()
               }
-              size="small"
+              size="sm"
             />
             <If when={!collapsed()}>
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>

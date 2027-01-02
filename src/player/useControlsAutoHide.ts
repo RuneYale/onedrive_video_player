@@ -1,11 +1,11 @@
 /**
- * [INPUT]: depends on cleanup, effect, signal from nsh
+ * [INPUT]: depends on cleanup, effect, signal, untracked from nsh
  * [OUTPUT]: exports createControlsAutoHide controller managing auto-hide timer, manual hide cooldown, and pin state
  * [POS]: shared overlay visibility state machine in src/player/, used by PlayerPage
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 
-import { cleanup, effect, signal } from "nsh";
+import { cleanup, effect, signal, untracked } from "nsh";
 
 export interface ControlsAutoHideOptions {
   autoHideMs: number;
@@ -18,7 +18,6 @@ export function createControlsAutoHide(options: ControlsAutoHideOptions) {
   const visible = signal(true);
   const cooldownMs = options.cooldownMs ?? 400;
 
-  let alive = true;
   let lastWakeAt = 0;
   let suppressWakeUntil = 0;
   let hideTimer: number | undefined;
@@ -79,21 +78,16 @@ export function createControlsAutoHide(options: ControlsAutoHideOptions) {
 
   effect(() => {
     const pinned = options.isPinned();
-    // Defer visible signal write past the effect flush.
-    void Promise.resolve().then(() => {
-      if (!alive) return;
-      if (pinned) {
-        if (Date.now() < suppressWakeUntil) return;
-        if (!visible()) visible.set(true);
-        clearHideTimer();
-      } else if (visible()) {
-        scheduleHide();
-      }
-    });
+    if (pinned) {
+      if (Date.now() < suppressWakeUntil) return;
+      clearHideTimer();
+      visible.set(true);
+    } else if (untracked(() => visible())) {
+      scheduleHide();
+    }
   });
 
   cleanup(() => {
-    alive = false;
     clearHideTimer();
   });
 

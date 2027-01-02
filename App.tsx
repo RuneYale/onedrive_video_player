@@ -7,7 +7,7 @@
 
 import { Text, View, cleanup, linkedSignal, mount } from "nsh";
 import { Window, type WindowRef } from "nsh/desktop";
-import { Spinner } from "ely/shadcn";
+import { Spinner } from "nsh-ui";
 import { t } from "./src/i18n";
 import { DesktopTitleBar } from "./src/components/DesktopTitleBar";
 import { ToastHost } from "./src/components/SControls";
@@ -47,6 +47,7 @@ interface ActivePlayerSession extends PlayerLaunchRequest {
 function CheckingSplash() {
   return (
     <View
+      testID="app-checking-splash"
       style={{
         flex: 1,
         width: "100%",
@@ -77,10 +78,10 @@ function CheckingSplash() {
             justifyContent: "center",
           }}
         >
-          <SGlyph name="film" size={26} color="#FFFFFF" />
+          <SGlyph name="film" size={26} color={uiColors().stageText} />
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Spinner label={t("app.restoringSession")} size="small" />
+          <Spinner accessibilityLabel={t("app.restoringSession")} size="sm" />
           <Text
             style={{
               fontSize: 13.5,
